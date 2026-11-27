@@ -23,8 +23,8 @@ export async function authRoutes(app: FastifyInstance) {
     if (env.ENABLE_MOCK_SSO !== "true") fail(404, "Not found");
     const { persona } = z.object({ persona: z.enum(personaKeys) }).parse(req.body);
     const profile = PERSONAS[persona];
-    // update: {} -> name and role are set once from the IdP and never changed through this app.
-    const user = await prisma.user.upsert({ where: { uniId: profile.uniId }, update: {}, create: profile });
+    // The IdP is the source of truth: name, role and faculty are synced on every login and never editable in the app.
+    const user = await prisma.user.upsert({ where: { uniId: profile.uniId }, update: profile, create: profile });
     const token = await reply.jwtSign({ sub: user.id, role: user.role }, { expiresIn: "8h" });
     reply.setCookie(COOKIE_NAME, token, cookieOptions);
     return { user };

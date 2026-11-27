@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { User } from "@/lib/api";
 import { usePresenceHeartbeat } from "@/lib/queries";
 import { getSocket } from "@/lib/socket";
+import { BuildingDialog } from "./building-dialog";
 import { CalendarPanel } from "./calendar-section";
 import { CampusMap } from "./campus-map";
 import { ChatSection } from "./chat-section";
@@ -26,10 +27,10 @@ export function Dashboard({ user }: { user: User }) {
     <div className="min-h-dvh">
       <Header user={user} />
       <main className="mx-auto grid max-w-[1480px] gap-5 px-4 pb-8 lg:grid-cols-12 lg:px-6">
-        <section aria-label="Kalender" className="h-[560px] lg:col-span-4 lg:h-[640px]">
+        <section aria-label="Schedule and recommendations" className="h-[720px] lg:col-span-4 lg:h-[640px]">
           <CalendarPanel user={user} />
         </section>
-        <section aria-label="Campus-Karte" className="h-[460px] sm:h-[540px] lg:col-span-8 lg:h-[640px]">
+        <section aria-label="Campus map" className="h-[460px] sm:h-[540px] lg:col-span-8 lg:h-[640px]">
           <CampusMap user={user} />
         </section>
         <section aria-label="Chats" className="h-[600px] lg:col-span-7 lg:h-[500px]">
@@ -40,6 +41,7 @@ export function Dashboard({ user }: { user: User }) {
         </section>
       </main>
       <EventDialog user={user} />
+      <BuildingDialog user={user} />
     </div>
   );
 }

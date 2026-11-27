@@ -1,27 +1,21 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, isPast } from "date-fns";
-import { de } from "date-fns/locale";
-import { CalendarDays, Check, Clock, MapPin } from "lucide-react";
-import { api, ROLE_LABEL, type CampusEvent, type PublicUser, type User } from "@/lib/api";
+import { enGB } from "date-fns/locale";
+import { CalendarDays, Check, Clock, MapPin, Users } from "lucide-react";
+import { api, ROLE_LABEL, type CampusEvent, type MyChat, type PublicUser, type User } from "@/lib/api";
 import { CAMPUSES, SHAPE_BY_ID } from "@/lib/campus";
 import { useBuildings, useEvents } from "@/lib/queries";
 import { useCampusStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
-import { ROLE_DOT } from "./calendar-section";
-import { CampusSvg } from "./campus-svg";
+import { cn, useLastDefined } from "@/lib/utils";
+import { CategoryTag } from "./calendar-section";
+import { CampusSvg, initials } from "./campus-svg";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
 const HUES = [222, 262, 172, 18, 330, 140, 40, 196];
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("");
 const hue = (id: string) => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 
 function Avatar({ person, className }: { person: PublicUser; className?: string }) {
@@ -39,9 +33,10 @@ function Avatar({ person, className }: { person: PublicUser; className?: string 
 /** Opened from the calendar or the map; reads the event from the shared events cache. */
 export function EventDialog({ user }: { user: User }) {
   const { openEventId, openEvent } = useCampusStore();
-  const event = useEvents().data?.find((e) => e.id === openEventId);
+  const current = useEvents().data?.find((e) => e.id === openEventId);
+  const event = useLastDefined(current);
   return (
-    <Dialog open={!!event} onOpenChange={(o) => !o && openEvent(null)}>
+    <Dialog open={!!current} onOpenChange={(o) => !o && openEvent(null)}>
       {event && <EventSheet event={event} user={user} />}
     </Dialog>
   );
@@ -58,7 +53,13 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
 
   const attend = useMutation({
     mutationFn: () => api(`/api/events/${e.id}/attend`, { method: going ? "DELETE" : "POST" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["events"] }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["events"] }), qc.invalidateQueries({ queryKey: ["recommendations"] })]),
+  });
+  const chats = useQuery({ queryKey: ["chats"], queryFn: () => api<{ mine: MyChat[] }>("/api/chats") });
+  const inGroup = !!e.group && !!chats.data?.mine.some((c) => c.id === e.group!.id);
+  const join = useMutation({
+    mutationFn: (id: string) => api(`/api/chats/${id}/join`, { method: "POST" }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["chats"] }), qc.invalidateQueries({ queryKey: ["recommendations"] })]),
   });
 
   const [bx, by, bw, bh] = shape.box;
@@ -69,56 +70,74 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
     <DialogContent className="max-w-3xl gap-0 p-0 md:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-6 p-6 md:p-7">
         <div className="space-y-2 pr-8 md:pr-0">
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className={cn("h-2 w-2 rounded-full", ROLE_DOT[e.createdBy.role])} aria-hidden />
-            {e.createdBy.fullName} · {ROLE_LABEL[e.createdBy.role]}
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <CategoryTag category={e.category} className="text-sm" />
+            <span>
+              {e.createdBy.fullName} · {ROLE_LABEL[e.createdBy.role]}
+            </span>
           </p>
           <DialogTitle className="text-2xl leading-tight font-semibold tracking-[-0.02em] text-balance">{e.title}</DialogTitle>
-          {e.status === "PENDING" && <Badge variant="warning">Wartet auf Freigabe durch das Hochschulbüro</Badge>}
-          {e.status === "REJECTED" && <Badge variant="destructive">Abgelehnt</Badge>}
+          {e.status === "PENDING" && <Badge variant="warning">Awaiting approval by the university office</Badge>}
+          {e.status === "REJECTED" && <Badge variant="destructive">Rejected</Badge>}
         </div>
 
         <dl className="grid gap-2.5 text-sm">
           <div className="flex items-center gap-3">
-            <dt className="sr-only">Datum</dt>
+            <dt className="sr-only">Date</dt>
             <CalendarDays className="h-4 w-4 text-muted-foreground" />
-            <dd>{format(new Date(e.startTime), "EEEE, d. MMMM yyyy", { locale: de })}</dd>
+            <dd>{format(new Date(e.startTime), "EEEE d MMMM yyyy", { locale: enGB })}</dd>
           </div>
           <div className="flex items-center gap-3">
-            <dt className="sr-only">Uhrzeit</dt>
+            <dt className="sr-only">Time</dt>
             <Clock className="h-4 w-4 text-muted-foreground" />
             <dd className="tabular-nums">
-              {format(new Date(e.startTime), "HH:mm")} – {format(new Date(e.endTime), "HH:mm")} Uhr
+              {format(new Date(e.startTime), "HH:mm")} – {format(new Date(e.endTime), "HH:mm")}
             </dd>
           </div>
           <div className="flex items-center gap-3">
-            <dt className="sr-only">Ort</dt>
+            <dt className="sr-only">Place</dt>
             <MapPin className="h-4 w-4 text-muted-foreground" />
             <dd>
               {shape.label} · {CAMPUSES[shape.campus].label}
             </dd>
           </div>
+          {e.group && (
+            <div className="flex items-center gap-3">
+              <dt className="sr-only">Group</dt>
+              <Users className="h-4 w-4 text-muted-foreground" />
+              <dd className="flex flex-wrap items-center gap-2">
+                {e.group.name}
+                {inGroup ? (
+                  <span className="text-xs font-medium text-success">You're in this group</span>
+                ) : (
+                  <Button size="sm" variant="secondary" className="h-7" disabled={join.isPending} onClick={() => join.mutate(e.group!.id)}>
+                    Join group
+                  </Button>
+                )}
+              </dd>
+            </div>
+          )}
         </dl>
 
-        <DialogDescription className="text-[15px] leading-relaxed text-foreground/85">{e.description ?? "Keine Beschreibung."}</DialogDescription>
+        <DialogDescription className="text-[15px] leading-relaxed text-foreground/85">{e.description ?? "No description."}</DialogDescription>
 
         <div className="flex flex-wrap items-center gap-3">
           {e.status !== "APPROVED" ? (
-            <p className="text-sm text-muted-foreground">Anmeldung öffnet, sobald das Event freigegeben ist.</p>
+            <p className="text-sm text-muted-foreground">Sign-up opens once the event is approved.</p>
           ) : over ? (
-            <p className="text-sm text-muted-foreground">Dieses Event ist bereits vorbei.</p>
+            <p className="text-sm text-muted-foreground">This event is already over.</p>
           ) : going ? (
             <>
               <span className="flex h-10 items-center gap-2 rounded-full bg-success/12 px-4 text-sm font-medium text-success">
-                <Check className="h-4 w-4" /> Du bist angemeldet
+                <Check className="h-4 w-4" /> You're going
               </span>
               <Button variant="ghost" disabled={attend.isPending} onClick={() => attend.mutate()}>
-                Abmelden
+                Cancel
               </Button>
             </>
           ) : (
             <Button disabled={attend.isPending} onClick={() => attend.mutate()} className="px-6">
-              Anmelden
+              Sign up
             </Button>
           )}
           {attend.isError && <span className="text-sm text-destructive">{attend.error.message}</span>}
@@ -126,17 +145,17 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
 
         <section className="space-y-3">
           <h3 className="flex items-baseline gap-2 font-semibold">
-            Wer ist dabei
+            Who's going
             <span className="text-sm font-normal text-muted-foreground tabular-nums">{people.length}</span>
           </h3>
           {people.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Noch niemand angemeldet{e.status === "APPROVED" && !over ? " – sei die erste Person." : "."}</p>
+            <p className="text-sm text-muted-foreground">Nobody has signed up yet{e.status === "APPROVED" && !over ? " – be the first." : "."}</p>
           ) : (
             <ul className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
               {people.map((p) => (
                 <li key={p.id} className="flex items-center gap-2 rounded-full bg-white/70 py-1 pr-3 pl-1 text-sm ring-1 ring-border">
                   <Avatar person={p} className="h-6 w-6 text-[9px] ring-0" />
-                  {p.id === user.id ? "Du" : p.fullName}
+                  {p.id === user.id ? "You" : p.fullName}
                 </li>
               ))}
             </ul>
@@ -146,7 +165,7 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
 
       <aside className="relative flex flex-col border-t border-border md:border-t-0 md:border-l">
         <CampusSvg
-          label={`Lage von ${shape.label} auf dem ${CAMPUSES[shape.campus].label}`}
+          label={`Location of ${shape.label}, ${CAMPUSES[shape.campus].label}`}
           eventCounts={{ [shape.id]: 1 }}
           badges={false}
           selectedId={shape.id}

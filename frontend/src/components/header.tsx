@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GraduationCap, Lock, LogOut } from "lucide-react";
-import { api, ROLE_LABEL, type User } from "@/lib/api";
+import { api, FACULTY_LABEL, ROLE_LABEL, type User } from "@/lib/api";
 import { useCampusStore } from "@/lib/store";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -33,19 +33,22 @@ export function Header({ user }: { user: User }) {
           </div>
           <div className="leading-tight">
             <p className="font-semibold">CampusConnect</p>
-            <p className="hidden text-xs text-muted-foreground sm:block">Hochschule Musterstadt</p>
+            <p className="hidden text-xs text-muted-foreground sm:block">THWS Schweinfurt</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="text-right leading-tight">
-            <p className="flex items-center justify-end gap-1 text-sm font-medium whitespace-nowrap" title="Aus dem Hochschul-SSO, nicht änderbar">
+            <p className="flex items-center justify-end gap-1 text-sm font-medium whitespace-nowrap" title="From the university SSO, cannot be changed">
               <Lock className="h-3 w-3 text-muted-foreground" />
               {user.fullName}
             </p>
-            <Badge variant="secondary">{ROLE_LABEL[user.role]}</Badge>
+            <Badge variant="secondary">
+              {ROLE_LABEL[user.role]}
+              {user.faculty && <span className="hidden font-normal sm:inline"> · {FACULTY_LABEL[user.faculty]}</span>}
+            </Badge>
           </div>
-          <Button variant="outline" size="icon" onClick={() => logout.mutate()} aria-label="Abmelden" title="Abmelden">
+          <Button variant="outline" size="icon" onClick={() => logout.mutate()} aria-label="Sign out" title="Sign out">
             <LogOut className="h-4 w-4" />
           </Button>
         </div>

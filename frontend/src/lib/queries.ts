@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { endOfDay, parseISO, startOfDay } from "date-fns";
 import { useEffect, useRef } from "react";
-import { api, ApiError, type Building, type CampusEvent, type Role, type User } from "./api";
+import { api, ApiError, type Building, type CampusEvent, type Course, type Recommendation, type Role, type User } from "./api";
 import { locateBuilding, SIM_LOCATIONS } from "./campus";
 import { useCampusStore } from "./store";
 
@@ -39,15 +39,35 @@ export const useEvents = () =>
 export const overlapsDay = (e: CampusEvent, day: string) =>
   new Date(e.startTime) <= endOfDay(parseISO(day)) && new Date(e.endTime) >= startOfDay(parseISO(day));
 
-/** The building the (simulated) device is in, or null when opted out / outside every building. */
+export const sharesLocation = (role: Role) => role === "STUDENT" || role === "PROFESSOR";
+
+/**
+ * The building the (simulated) device is in, or null outside every building. Students consent to anonymous
+ * sharing when they sign in; professors choose (connectEnabled = "show me on the map").
+ */
 export function useCurrentBuilding(role: Role) {
   const { connectEnabled, simLocation } = useCampusStore();
-  return connectEnabled && role === "STUDENT" ? locateBuilding(SIM_LOCATIONS[simLocation].gps) : null;
+  const sharing = role === "STUDENT" || (role === "PROFESSOR" && connectEnabled);
+  return sharing ? locateBuilding(SIM_LOCATIONS[simLocation].gps) : null;
 }
 
-/** Sends `{ buildingId }` every 60 s while opted in. Never sends coordinates. */
+export const useCourses = () =>
+  useQuery({ queryKey: ["courses"], queryFn: () => api<{ courses: Course[] }>("/api/courses"), select: (d) => d.courses });
+
+export const useRecommendations = () =>
+  useQuery({
+    queryKey: ["recommendations"],
+    queryFn: () => api<{ recommendations: Recommendation[] }>("/api/recommendations"),
+    select: (d) => d.recommendations,
+  });
+
+/**
+ * Every 60 s while opted in: students send `{ buildingId }` (anonymous count), professors `{ buildingId, status }`
+ * (shown by name). Never sends coordinates.
+ */
 export function usePresenceHeartbeat(role: Role) {
   const buildingId = useCurrentBuilding(role);
+  const status = useCampusStore((s) => s.profStatus);
   const qc = useQueryClient();
   const active = useRef(false);
 
@@ -61,9 +81,13 @@ export function usePresenceHeartbeat(role: Role) {
       return;
     }
     active.current = true;
-    const beat = () => api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, () => {});
+    const beat = () =>
+      (role === "PROFESSOR"
+        ? api("/api/presence/professor", { method: "POST", body: { buildingId, status } })
+        : api("/api/presence/heartbeat", { method: "POST", body: { buildingId } })
+      ).then(refresh, () => {});
     beat();
     const timer = setInterval(beat, 60_000);
     return () => clearInterval(timer);
-  }, [buildingId, qc]);
+  }, [buildingId, status, role, qc]);
 }

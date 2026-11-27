@@ -1,12 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, GraduationCap, ShieldCheck, Users } from "lucide-react";
+import { Building2, GraduationCap, Landmark, Presentation, ShieldCheck, Users } from "lucide-react";
 import { api, ROLE_LABEL, type Persona, type User } from "@/lib/api";
 import { Card } from "./ui/card";
 
-const MAIN = ["student", "club", "office"];
-const ICON = { STUDENT: GraduationCap, CLUB: Users, OFFICE: Building2 };
+const MAIN = ["student", "prof", "council", "club", "office"];
+const ICON = { STUDENT: GraduationCap, PROFESSOR: Presentation, CLUB: Users, COUNCIL: Landmark, OFFICE: Building2 };
 
 export function LoginScreen() {
   const qc = useQueryClient();
@@ -32,25 +32,25 @@ export function LoginScreen() {
             <GraduationCap className="h-6 w-6" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">CampusConnect</h1>
-          <p className="text-muted-foreground">Anmeldung über das Hochschul-SSO</p>
+          <p className="text-muted-foreground">Sign in with your university account</p>
         </div>
 
         <Card className="space-y-5 p-6">
           <div className="flex items-start gap-3 rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
-              Demo-SSO: Name und Rolle kommen aus dem Hochschul-Login und lassen sich in der App nicht ändern. Beim ersten
-              Login wird das Konto automatisch angelegt.
+              Demo SSO: name, role and faculty come from the university login and can't be changed in the app. Students
+              agree to share the building they're in – anonymously – by signing in.
             </p>
           </div>
 
           {personas.isError && (
             <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-              Backend nicht erreichbar. Läuft der Server auf {process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}?
+              Backend not reachable. Is the server running on {process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}?
             </p>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {main.map((p) => {
               const Icon = ICON[p.role];
               return (
@@ -72,7 +72,7 @@ export function LoginScreen() {
 
           {extra.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              Weitere Demo-Studierende:
+              More demo accounts:
               {extra.map((p) => (
                 <button
                   key={p.key}
@@ -85,7 +85,7 @@ export function LoginScreen() {
             </div>
           )}
 
-          {login.isError && <p className="text-sm text-destructive">Login fehlgeschlagen: {login.error.message}</p>}
+          {login.isError && <p className="text-sm text-destructive">Sign-in failed: {login.error.message}</p>}
         </Card>
       </div>
     </main>

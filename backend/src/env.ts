@@ -16,5 +16,7 @@ export const env = z
     NODE_ENV: z.string().default("development"),
     // Mock SSO lets anyone log in as any persona. Disable it once a real IdP is connected.
     ENABLE_MOCK_SSO: z.enum(["true", "false"]).default("true"),
+    // Pitch demo: pretend 50–100 students are in every building on top of the real heartbeats.
+    DEMO_CROWD: z.enum(["true", "false"]).default("false"),
   })
   .parse(process.env);

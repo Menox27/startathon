@@ -10,6 +10,7 @@ import { env } from "./env.js";
 import { authRoutes } from "./routes/auth.js";
 import { buildingRoutes } from "./routes/buildings.js";
 import { chatRoutes } from "./routes/chats.js";
+import { courseRoutes } from "./routes/courses.js";
 import { eventRoutes } from "./routes/events.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { userRoutes } from "./routes/users.js";
@@ -51,6 +52,7 @@ export async function buildApp() {
     await secured.register(buildingRoutes);
     await secured.register(presenceRoutes);
     await secured.register(eventRoutes);
+    await secured.register(courseRoutes);
     await secured.register(chatRoutes);
     await secured.register(userRoutes);
   });

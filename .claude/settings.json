@@ -11,7 +11,27 @@
       "Bash(\"C:/Users/LeoKu/.claude/plugins/cache/impeccable/impeccable/4.10.0/skills/impeccable/scripts/impeccable\" shot *)",
       "Bash(curl -s -o /dev/null -w \"api %{http_code}\\\\n\" http://localhost:4000/health)",
       "Bash(curl -s -o /dev/null -w \"web %{http_code}\\\\n\" http://localhost:3000)",
-      "Bash(curl -s -o /dev/null -w \"base %{http_code}\\\\n\" http://localhost:3000/thws-base.svg)"
+      "Bash(curl -s -o /dev/null -w \"base %{http_code}\\\\n\" http://localhost:3000/thws-base.svg)",
+      "Bash(NOFULL=1 node shot.mjs s_map.png 1440 760 student)",
+      "Bash(NOFULL=1 node shot.mjs s_bld.png 1440 1000 student 'document.querySelector\\(\"[aria-label^=\\\\\"Hauptgebäude\\\\\"]\"\\).dispatchEvent\\(new MouseEvent\\(\"click\",{bubbles:true}\\)\\)')",
+      "Bash(node shot.mjs p_full.png 1440 1000 prof 'new Promise\\(r=>setTimeout\\(r,800\\)\\).then\\(\\(\\)=>[...document.querySelectorAll\\(\"button\"\\)].find\\(b=>b.textContent.includes\\(\"Jetzt einschalten\"\\)\\).click\\(\\)\\)')",
+      "Bash(npm test *)",
+      "Bash(grep -n \"aria-label={\\\\`\" components/campus-svg.tsx)",
+      "Bash(node shot.mjs st.png 1440 1000 student)",
+      "Bash(NOFULL=1 node shot.mjs st_ev.png 1440 1000 student 'new Promise\\(r=>setTimeout\\(r,800\\)\\).then\\(\\(\\)=>[...document.querySelectorAll\\(\"section[aria-label=\\\\\"Recommended for you\\\\\"] button\"\\)][0].click\\(\\)\\)')",
+      "Bash(python \"C:/Users/LeoKu/AppData/Local/Temp/claude/02704bc83805656e/76938b48-4542-4a04-86f4-e7c81882e24f/scratchpad/edit_cal.py\")",
+      "Bash(python \"C:/Users/LeoKu/AppData/Local/Temp/claude/02704bc83805656e/76938b48-4542-4a04-86f4-e7c81882e24f/scratchpad/edit_chat2.py\")",
+      "Bash(NOFULL=1 node shot.mjs m4.png 1440 900 student 'document.querySelector\\(\"[aria-label^=\\\\\"Library\\\\\"]\"\\).dispatchEvent\\(new MouseEvent\\(\"click\",{bubbles:true}\\)\\)')",
+      "Bash(\"C:/Users/LeoKu/.claude/plugins/cache/impeccable/impeccable/4.10.0/skills/impeccable/scripts/impeccable\" detect *)",
+      "Bash(WAIT=90 NOFULL=1 node shot.mjs a_open.png 1440 900 student 'document.querySelector\\(\"[aria-label^=\\\\\"Library\\\\\"]\"\\).dispatchEvent\\(new MouseEvent\\(\"click\",{bubbles:true}\\)\\)')",
+      "Bash(WAIT=80 NOFULL=1 node shot.mjs a_close.png 1440 900 student 'document.querySelector\\(\"[aria-label^=\\\\\"Library\\\\\"]\"\\).dispatchEvent\\(new MouseEvent\\(\"click\",{bubbles:true}\\)\\); new Promise\\(r=>setTimeout\\(r,1200\\)\\).then\\(\\(\\)=>document.querySelector\\(\"[aria-label=\\\\\"Close\\\\\"]\"\\).click\\(\\)\\)')",
+      "Bash(WAIT=900 NOFULL=1 node shot.mjs a_gone.png 1440 900 student 'document.querySelector\\(\"[aria-label^=\\\\\"Library\\\\\"]\"\\).dispatchEvent\\(new MouseEvent\\(\"click\",{bubbles:true}\\)\\); new Promise\\(r=>setTimeout\\(r,1200\\)\\).then\\(\\(\\)=>document.querySelector\\(\"[aria-label=\\\\\"Close\\\\\"]\"\\).click\\(\\)\\)')",
+      "Bash(NOFULL=1 WAIT=200 node shot.mjs a_probe.png 900 300 student '\\(async\\(\\)=>{const w=ms=>new Promise\\(r=>setTimeout\\(r,ms\\)\\);const q=\\(\\)=>document.querySelector\\(\".sheet\"\\);const read=t=>{const s=q\\(\\);if\\(!s\\)return t+\": unmounted\";const c=getComputedStyle\\(s\\);return t+\": \"+s.dataset.state+\" translate=\"+c.translate+\" op=\"+\\(+c.opacity\\).toFixed\\(2\\)+\" anim=\"+c.animationName};const out=[];document.querySelector\\(\"[aria-label^=\\\\\"Library\\\\\"]\"\\).dispatchEvent\\(new MouseEvent\\(\"click\",{bubbles:true}\\)\\);await w\\(60\\);out.push\\(read\\(\"open+60ms\"\\)\\);await w\\(800\\);out.push\\(read\\(\"open+860ms\"\\)\\);document.querySelector\\(\"[aria-label=\\\\\"Close\\\\\"]\"\\).click\\(\\);await w\\(60\\);out.push\\(read\\(\"close+60ms\"\\)\\);await w\\(500\\);out.push\\(read\\(\"close+560ms\"\\)\\);document.body.innerHTML=\"<pre style=\\\\\"font:16px monospace;padding:20px\\\\\">\"+out.join\\(\"\\\\n\"\\)+\"</pre>\"}\\)\\(\\)')",
+      "Bash(node -e \"console.log\\('change-me-to-a-long-random-string'.length\\)\")",
+      "Bash(python \"C:/Users/LeoKu/AppData/Local/Temp/claude/02704bc83805656e/76938b48-4542-4a04-86f4-e7c81882e24f/scratchpad/edit_colors.py\")",
+      "Bash(NOFULL=1 node shot.mjs col.png 1440 1000 student 'new Promise\\(r=>setTimeout\\(r,800\\)\\).then\\(\\(\\)=>{[...document.querySelectorAll\\(\"button\"\\)].find\\(b=>b.textContent.trim\\(\\)===\"Interests\"\\).click\\(\\)}\\)')",
+      "Bash(docker compose *)",
+      "Bash(npm --version)"
     ]
   }
 }

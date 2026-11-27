@@ -9,8 +9,27 @@ datasource db {
 
 enum Role {
   STUDENT
+  PROFESSOR
   CLUB
+  /// Fachschaft: student council of a faculty. Like a club, but publishes events without moderation.
+  COUNCIL
   OFFICE
+}
+
+enum Faculty {
+  MECHANICAL
+  ELECTRICAL
+  COMPUTER_SCIENCE
+  BUSINESS
+}
+
+/// Colour-coded in the UI: STUDY blue, LEISURE red, TRAINING green, CLUB yellow, CAREER purple.
+enum EventCategory {
+  STUDY
+  LEISURE
+  TRAINING
+  CLUB
+  CAREER
 }
 
 enum EventStatus {
@@ -31,12 +50,17 @@ model User {
   uniId       String       @unique
   fullName    String
   role        Role
+  /// From the SSO at every login (students, professors, councils).
+  faculty     Faculty?
+  /// Interest tags the student picked; drive event recommendations.
+  interests   String[]     @default([])
   createdAt   DateTime     @default(now())
   events      Event[]
   memberships ChatMember[]
   messages    Message[]
   chatsOwned  ChatRoom[]
   attending   EventAttendee[]
+  teaching    Course[]
 }
 
 model Building {
@@ -44,6 +68,7 @@ model Building {
   name        String
   description String?
   events      Event[]
+  courses     Course[]
 }
 
 model Event {
@@ -55,6 +80,14 @@ model Event {
   startTime   DateTime
   endTime     DateTime
   status      EventStatus
+  category    EventCategory @default(LEISURE)
+  /// Interest tags, matched against User.interests for recommendations.
+  tags        String[]      @default([])
+  /// Faculty the event is most relevant to (recommended to its students).
+  faculty     Faculty?
+  /// The community behind the event (usually the organiser's public channel).
+  groupId     String?
+  group       ChatRoom?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
   createdById String
   createdBy   User        @relation(fields: [createdById], references: [id])
   createdAt   DateTime    @default(now())
@@ -78,6 +111,8 @@ model ChatRoom {
   id          String       @id @default(cuid())
   name        String?
   type        ChatType
+  /// Topic colour in the chat list (same code as events); null for direct messages.
+  category    EventCategory?
   /// "<userIdA>:<userIdB>" sorted, only for DIRECT. Guarantees one DM per pair.
   directKey   String?      @unique
   createdById String?
@@ -85,8 +120,26 @@ model ChatRoom {
   createdAt   DateTime     @default(now())
   members     ChatMember[]
   messages    Message[]
+  events      Event[]
 
   @@index([type])
+}
+
+/// Weekly timetable entry. Students see the courses of their faculty, professors the ones they teach.
+model Course {
+  id          String   @id @default(cuid())
+  title       String
+  faculty     Faculty
+  weekday     Int      /// 1 = Monday … 5 = Friday
+  start       String   /// "08:15"
+  end         String   /// "09:45"
+  room        String
+  buildingId  String
+  building    Building @relation(fields: [buildingId], references: [id])
+  lecturerId  String?
+  lecturer    User?    @relation(fields: [lecturerId], references: [id])
+
+  @@index([faculty, weekday])
 }
 
 model ChatMember {

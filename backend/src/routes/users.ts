@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { INTERESTS } from "../personas.js";
 
 /** Directory search for DMs and private-group invites. Needs a query, so it can't dump all users. */
 export async function userRoutes(app: FastifyInstance) {
@@ -13,5 +14,12 @@ export async function userRoutes(app: FastifyInstance) {
       take: 10,
     });
     return { users };
+  });
+
+  /** The only profile field users edit themselves; drives recommendations. */
+  app.patch("/api/users/me/interests", async (req) => {
+    const { interests } = z.object({ interests: z.array(z.enum(INTERESTS)).max(INTERESTS.length) }).strict().parse(req.body);
+    const user = await prisma.user.update({ where: { id: req.user.sub }, data: { interests: [...new Set(interests)] } });
+    return { user };
   });
 }

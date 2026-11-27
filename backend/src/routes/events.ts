@@ -1,9 +1,10 @@
 import type { Prisma } from "@prisma/client";
-import { endOfDay, parseISO, startOfDay } from "date-fns";
+import { addDays, endOfDay, parseISO, startOfDay } from "date-fns";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { fail } from "../http.js";
+import { INTERESTS } from "../personas.js";
 
 export const eventSelect = {
   id: true,
@@ -13,6 +14,10 @@ export const eventSelect = {
   startTime: true,
   endTime: true,
   status: true,
+  category: true,
+  tags: true,
+  faculty: true,
+  group: { select: { id: true, name: true } },
   createdBy: { select: { id: true, fullName: true, role: true } },
   attendees: { orderBy: { createdAt: "asc" }, select: { user: { select: { id: true, fullName: true, role: true } } } },
 } satisfies Prisma.EventSelect;
@@ -24,6 +29,8 @@ const createEventBody = z
     buildingId: z.string().min(1),
     startTime: z.coerce.date(),
     endTime: z.coerce.date(),
+    category: z.enum(["STUDY", "LEISURE", "TRAINING", "CLUB", "CAREER"]),
+    tags: z.array(z.enum(INTERESTS)).max(INTERESTS.length).default([]),
   })
   .refine((e) => e.endTime > e.startTime, { message: "endTime must be after startTime", path: ["endTime"] });
 
@@ -46,14 +53,21 @@ export async function eventRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/events", async (req, reply) => {
+    const { sub, role } = req.user;
+    if (role === "STUDENT") fail(403, "Students cannot create events");
     const body = createEventBody.parse(req.body);
     if (!(await prisma.building.findUnique({ where: { id: body.buildingId } }))) fail(400, "Unknown building");
+    const me = await prisma.user.findUniqueOrThrow({ where: { id: sub }, select: { faculty: true } });
+    // the organiser's own public channel becomes the event's group
+    const group = await prisma.chatRoom.findFirst({ where: { type: "PUBLIC_CLUB", createdById: sub }, orderBy: { createdAt: "asc" } });
     const event = await prisma.event.create({
       data: {
         ...body,
-        // Students need moderation; clubs and the office publish directly.
-        status: req.user.role === "STUDENT" ? "PENDING" : "APPROVED",
-        createdById: req.user.sub,
+        // Clubs need approval by the office; councils, professors and the office publish directly.
+        status: role === "CLUB" ? "PENDING" : "APPROVED",
+        faculty: me.faculty,
+        groupId: group?.id,
+        createdById: sub,
       },
       select: eventSelect,
     });
@@ -67,6 +81,34 @@ export async function eventRoutes(app: FastifyInstance) {
     if (!(await prisma.event.findUnique({ where: { id } }))) fail(404, "Event not found");
     const event = await prisma.event.update({ where: { id }, data: { status }, select: eventSelect });
     return { event };
+  });
+
+  /**
+   * Upcoming events for the current user, scored: events of groups they joined (+5), of their faculty (+3),
+   * and +2 per matching interest. Only events with a positive score, best first.
+   */
+  app.get("/api/recommendations", async (req) => {
+    const { sub } = req.user;
+    const me = await prisma.user.findUniqueOrThrow({ where: { id: sub }, select: { faculty: true, interests: true } });
+    const groups = new Set((await prisma.chatMember.findMany({ where: { userId: sub }, select: { roomId: true } })).map((m) => m.roomId));
+    const now = new Date();
+    const events = await prisma.event.findMany({
+      where: { status: "APPROVED", createdById: { not: sub }, endTime: { gte: now }, startTime: { lte: addDays(now, 14) } },
+      orderBy: { startTime: "asc" },
+      select: eventSelect,
+    });
+    const recommendations = events
+      .map((event) => {
+        const group = !!event.group && groups.has(event.group.id);
+        const faculty = !!me.faculty && event.faculty === me.faculty;
+        const interests = event.tags.filter((t) => me.interests.includes(t));
+        return { event, reasons: { group, faculty, interests }, score: (group ? 5 : 0) + (faculty ? 3 : 0) + interests.length * 2 };
+      })
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score || a.event.startTime.getTime() - b.event.startTime.getTime())
+      .slice(0, 12)
+      .map(({ event, reasons }) => ({ event, reasons }));
+    return { recommendations };
   });
 
   // Sign up / withdraw. Only approved events accept attendees.

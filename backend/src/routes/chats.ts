@@ -4,9 +4,10 @@ import { prisma } from "../db.js";
 import { fail } from "../http.js";
 
 const name = z.string().trim().min(1).max(80);
+const category = z.enum(["STUDY", "LEISURE", "TRAINING", "CLUB", "CAREER"]).optional();
 const createChatBody = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("PUBLIC_CLUB"), name }),
-  z.object({ type: z.literal("PRIVATE_GROUP"), name, memberIds: z.array(z.string()).max(50).default([]) }),
+  z.object({ type: z.literal("PUBLIC_CLUB"), name, category }),
+  z.object({ type: z.literal("PRIVATE_GROUP"), name, category, memberIds: z.array(z.string()).max(50).default([]) }),
   z.object({ type: z.literal("DIRECT"), userId: z.string() }),
 ]);
 const idParam = z.object({ id: z.string() });
@@ -38,6 +39,7 @@ export async function chatRoutes(app: FastifyInstance) {
           id: true,
           name: true,
           type: true,
+          category: true,
           _count: { select: { members: true } },
           members: { where: { userId: me }, select: { userId: true } },
         },
@@ -50,13 +52,15 @@ export async function chatRoutes(app: FastifyInstance) {
         return {
           id: r.id,
           type: r.type,
-          name: r.type === "DIRECT" ? (other?.fullName ?? "Direktnachricht") : r.name,
+          category: r.category,
+          name: r.type === "DIRECT" ? (other?.fullName ?? "Direct message") : r.name,
           members,
         };
       }),
       publicChannels: publicChannels.map((r) => ({
         id: r.id,
         type: r.type,
+        category: r.category,
         name: r.name,
         memberCount: r._count.members,
         isMember: r.members.length > 0,
@@ -69,9 +73,9 @@ export async function chatRoutes(app: FastifyInstance) {
     const { sub: me, role } = req.user;
 
     if (body.type === "PUBLIC_CLUB") {
-      if (role === "STUDENT") fail(403, "Only clubs and the office can create public channels");
+      if (role !== "CLUB" && role !== "COUNCIL" && role !== "OFFICE") fail(403, "Only clubs, student councils and the office can create public channels");
       const room = await prisma.chatRoom.create({
-        data: { type: body.type, name: body.name, createdById: me, members: { create: { userId: me } } },
+        data: { type: body.type, name: body.name, category: body.category, createdById: me, members: { create: { userId: me } } },
       });
       return reply.code(201).send({ id: room.id });
     }
@@ -85,6 +89,7 @@ export async function chatRoutes(app: FastifyInstance) {
         data: {
           type: body.type,
           name: body.name,
+          category: body.category,
           createdById: me,
           members: { create: memberIds.map((userId) => ({ userId })) },
         },
@@ -93,9 +98,10 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.code(201).send({ id: room.id });
     }
 
-    // DIRECT: only between two verified students.
+    // DIRECT: only between verified students and professors (so students can reach a professor who is "open to messages").
     const other = await prisma.user.findUnique({ where: { id: body.userId } });
-    if (role !== "STUDENT" || other?.role !== "STUDENT") fail(403, "Direct messages are only between students");
+    const dm = (r?: string) => r === "STUDENT" || r === "PROFESSOR";
+    if (!other || !dm(role) || !dm(other.role)) fail(403, "Direct messages are only between students and professors");
     if (other.id === me) fail(400, "Cannot message yourself");
     const directKey = [me, other.id].sort().join(":");
     const room = await prisma.chatRoom.upsert({

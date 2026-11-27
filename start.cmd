@@ -1,19 +1,19 @@
 @echo off
-rem Startet CampusConnect: Docker (Postgres + Redis), Backend (:4000) und Frontend (:3000).
-rem Doppelklick genuegt. Jeder Server laeuft in einem eigenen Fenster; Fenster schliessen = Server stoppen.
+rem Starts CampusConnect: Docker (Postgres + Redis), backend (:4000) and frontend (:3000).
+rem Just double-click it. Each server runs in its own window; closing a window stops that server.
 setlocal
 cd /d "%~dp0"
 
-echo [1/4] Starte PostgreSQL und Redis ...
+echo [1/4] Starting PostgreSQL and Redis ...
 docker compose up -d
 if errorlevel 1 (
   echo.
-  echo Docker laeuft nicht. Bitte Docker Desktop starten und das Skript erneut ausfuehren.
+  echo Docker is not running. Please start Docker Desktop and run this script again.
   pause
   exit /b 1
 )
 
-echo Warte auf PostgreSQL ...
+echo Waiting for PostgreSQL ...
 :waitdb
 docker compose exec -T postgres pg_isready -U campus -q >nul 2>&1
 if errorlevel 1 (
@@ -21,7 +21,7 @@ if errorlevel 1 (
   goto waitdb
 )
 
-echo [2/4] Pruefe Konfiguration und Abhaengigkeiten ...
+echo [2/4] Checking configuration and installing dependencies ...
 set FIRST_RUN=0
 if not exist backend\.env (
   set FIRST_RUN=1
@@ -39,33 +39,33 @@ if not exist frontend\node_modules (
   popd
 )
 
-echo [3/4] Aktualisiere Datenbankschema ...
+echo [3/4] Updating the database schema ...
 pushd backend
 call npx prisma db push
 if errorlevel 1 (
   popd
-  echo Datenbankschema konnte nicht aktualisiert werden.
+  echo The database schema could not be updated.
   pause
   exit /b 1
 )
 if "%FIRST_RUN%"=="1" call npx prisma db seed
 popd
 
-echo [4/4] Starte Server ...
+echo [4/4] Starting the servers ...
 netstat -ano | findstr /r /c:":4000 .*LISTENING" >nul
 if errorlevel 1 (
   start "CampusConnect Backend" cmd /k "cd /d "%~dp0backend" && npm run dev"
 ) else (
-  echo Backend laeuft bereits auf Port 4000.
+  echo Backend is already running on port 4000.
 )
 netstat -ano | findstr /r /c:":3000 .*LISTENING" >nul
 if errorlevel 1 (
   start "CampusConnect Frontend" cmd /k "cd /d "%~dp0frontend" && npm run dev"
 ) else (
-  echo Frontend laeuft bereits auf Port 3000.
+  echo Frontend is already running on port 3000.
 )
 
 echo.
-echo Fertig: Frontend http://localhost:3000  ^|  API http://localhost:4000
-echo Demo-Daten zuruecksetzen: cd backend ^&^& npx prisma db seed
+echo Done: frontend http://localhost:3000  ^|  API http://localhost:4000
+echo Reset the demo data: cd backend ^&^& npx prisma db seed
 start "" http://localhost:3000

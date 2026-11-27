@@ -7,12 +7,12 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 
 export const metadata: Metadata = {
   title: "CampusConnect",
-  description: "Campus-Karte, Kalender und Chats für Studierende",
+  description: "Campus map, schedule, events and chats for THWS students",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="de" className={geist.variable}>
+    <html lang="en" className={geist.variable}>
       <body className="font-sans">
         <Providers>{children}</Providers>
       </body>

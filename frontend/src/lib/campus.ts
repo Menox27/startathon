@@ -8,7 +8,7 @@ type Box = [x: number, y: number, w: number, h: number];
 /** All coordinates are units of /thws-base.svg (viewBox 0 0 900 1447). `frame` is the camera view per campus. */
 export const MAP_SIZE = { w: 900, h: 1447 };
 export const CAMPUSES: Record<CampusId, { label: string; street: string; frame: Box }> = {
-  ignaz: { label: "Campus I", street: "Ignaz-Schön-Straße", frame: [165, 955, 570, 400] },
+  ignaz: { label: "Campus Ignaz-Schön", street: "Ignaz-Schön-Straße", frame: [165, 955, 570, 400] },
   ledward: { label: "Campus Ledward", street: "Konrad-Zuse-Straße", frame: [328, 131, 570, 400] },
 };
 
@@ -19,18 +19,18 @@ const rect = (x: number, y: number, w: number, h: number): [number, number][] =>
  * (verified: every vertex of MAIN lies in exactly one clip polygon). `box` = bounds for geofence, zoom and badges.
  */
 const RAW = [
-  { id: "itgebaeude", campus: "ignaz", label: "IT-Gebäude", short: "IT", d: IT, at: [353, 1052] },
-  { id: "hauptgebaeude", campus: "ignaz", label: "Hauptgebäude", short: "Hauptgebäude", d: MAIN, at: [590, 1058],
+  { id: "itgebaeude", campus: "ignaz", label: "IT Building", short: "IT", d: IT, at: [353, 1052] },
+  { id: "hauptgebaeude", campus: "ignaz", label: "Main Building", short: "Main Building", d: MAIN, at: [590, 1058],
     clip: [[368, 1025], [668, 1025], [668, 1140], [525, 1140], [525, 1129], [412, 1129], [412, 1118.5], [368, 1118.5]] },
-  { id: "hochspannung", campus: "ignaz", label: "Hochspannungsgebäude", short: "Hochspannung", d: MAIN, at: [323, 1086], clip: rect(295, 1055, 57, 61.5) },
-  { id: "elektrotechnik", campus: "ignaz", label: "Fakultät Elektrotechnik", short: "E-Technik", d: MAIN, at: [352, 1148],
+  { id: "hochspannung", campus: "ignaz", label: "High-Voltage Building", short: "High Voltage", d: MAIN, at: [323, 1086], clip: rect(295, 1055, 57, 61.5) },
+  { id: "elektrotechnik", campus: "ignaz", label: "Faculty of Electrical Engineering", short: "Electrical Eng.", d: MAIN, at: [352, 1148],
     clip: [[295, 1116.5], [368, 1116.5], [368, 1118.5], [412, 1118.5], [412, 1178], [295, 1178]] },
-  { id: "maschinenbau", campus: "ignaz", label: "Fakultät Maschinenbau", short: "Maschinenbau", d: MAIN, at: [310, 1216], clip: rect(235, 1178, 177, 72) },
-  { id: "bibliothek", campus: "ignaz", label: "Bibliothek", short: "Bibliothek", d: BIBLIOTHEK, at: [614, 1160] },
-  { id: "mensa", campus: "ignaz", label: "Mensa", short: "Mensa", d: MENSA, at: [631, 1272] },
+  { id: "maschinenbau", campus: "ignaz", label: "Faculty of Mechanical Engineering", short: "Mechanical Eng.", d: MAIN, at: [310, 1216], clip: rect(235, 1178, 177, 72) },
+  { id: "bibliothek", campus: "ignaz", label: "Library", short: "Library", d: BIBLIOTHEK, at: [614, 1160] },
+  { id: "mensa", campus: "ignaz", label: "Cafeteria", short: "Cafeteria", d: MENSA, at: [631, 1272] },
   { id: "rundbau", campus: "ignaz", label: "Rundbau", short: "Rundbau", d: MAIN, at: [496, 1180],
     clip: [[440, 1129], [525, 1129], [525, 1140], [550, 1140], [550, 1225], [440, 1225]] },
-  { id: "neubau", campus: "ledward", label: "Neubau", short: "Neubau", d: NEUBAU, at: [524, 272] },
+  { id: "neubau", campus: "ledward", label: "New Building", short: "New Building", d: NEUBAU, at: [524, 272] },
   { id: "campus3", campus: "ledward", label: "Campus III", short: "Campus III", d: CAMPUS3, at: [683, 318] },
 ] satisfies { id: string; campus: CampusId; label: string; short: string; d: string; at: number[]; clip?: number[][] }[];
 
@@ -75,7 +75,7 @@ export function locateBuilding([lng, lat]: [number, number]): string | null {
 /** Demo GPS simulator for the pitch: fake device positions (map coords for the marker, GPS for turf). */
 const sim = (label: string, campus: CampusId | null, x: number, y: number) => ({ label, campus, x, y, gps: toGeo(x, y) });
 export const SIM_LOCATIONS = {
-  ...Object.fromEntries(BUILDING_SHAPES.map((b) => [b.id, sim(`In: ${b.label}`, b.campus, b.box[0] + b.box[2] / 2, b.box[1] + b.box[3] / 2)])),
-  parkplatz: sim("Parkplatz Campus I (kein Gebäude)", "ignaz", 495, 1262),
-  home: sim("Zuhause (außerhalb)", null, -2000, -2000),
+  ...Object.fromEntries(BUILDING_SHAPES.map((b) => [b.id, sim(`In ${b.label}`, b.campus, b.box[0] + b.box[2] / 2, b.box[1] + b.box[3] / 2)])),
+  parkplatz: sim("Car park, Campus Ignaz-Schön (no building)", "ignaz", 495, 1262),
+  home: sim("At home (off campus)", null, -2000, -2000),
 } as Record<string, ReturnType<typeof sim>>;

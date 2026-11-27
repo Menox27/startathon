@@ -2,9 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Hash, Lock, MessageCirclePlus, Plus, Send, User as UserIcon, UserPlus } from "lucide-react";
+import { Lock, MessageCirclePlus, Plus, Send, User as UserIcon, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, ROLE_LABEL, type ChatType, type Message, type MyChat, type PublicChannel, type PublicUser, type User } from "@/lib/api";
+import { api, CATEGORY, ROLE_LABEL, type EventCategory, type Message, type MyChat, type PublicChannel, type PublicUser, type User } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { useCampusStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,20 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input, Label } from "./ui/input";
 
 type ChatsResponse = { mine: MyChat[]; publicChannels: PublicChannel[] };
-const TYPE_ICON: Record<ChatType, typeof Hash> = { PUBLIC_CLUB: Hash, PRIVATE_GROUP: Lock, DIRECT: UserIcon };
+
+/** Left of every chat name: the topic dot in the event colour code, or a person icon for direct messages. */
+function TopicMark({ chat }: { chat: Pick<MyChat, "type" | "category"> }) {
+  if (chat.type === "DIRECT") return <UserIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Direct message" />;
+  const c = chat.category ? CATEGORY[chat.category] : null;
+  return (
+    <span
+      className="h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ background: c?.color ?? "rgb(18 26 43 / 0.25)" }}
+      title={c?.label ?? "No topic"}
+      aria-label={c ? `Topic: ${c.label}` : undefined}
+    />
+  );
+}
 
 export function ChatSection({ user }: { user: User }) {
   const qc = useQueryClient();
@@ -52,68 +65,66 @@ export function ChatSection({ user }: { user: User }) {
 
   return (
     <Card className="grid h-full overflow-hidden md:grid-cols-[250px_minmax(0,1fr)]">
-      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-b border-border bg-white/30 p-3 md:border-r md:border-b-0">
-        <div className="flex flex-wrap gap-2">
+      <aside className="flex min-h-0 flex-col divide-y divide-border overflow-y-auto border-b border-border bg-white/30 md:border-r md:border-b-0">
+        <div className="flex flex-wrap gap-2 p-3">
           <CreateChatDialog user={user} onCreated={opened} />
-          {user.role === "STUDENT" && <DirectMessageDialog onCreated={opened} />}
+          {(user.role === "STUDENT" || user.role === "PROFESSOR") && <DirectMessageDialog onCreated={opened} />}
         </div>
 
-        <nav aria-label="Meine Chats">
-          <h3 className="mb-1 px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Meine Chats & Privatgruppen</h3>
-          {chats.data?.mine.length === 0 && <p className="px-2 text-sm text-muted-foreground">Noch keine Chats.</p>}
-          <ul className="space-y-0.5">
-            {chats.data?.mine.map((c) => {
-              const Icon = TYPE_ICON[c.type];
-              return (
-                <li key={c.id}>
-                  <button
-                    onClick={() => setActiveChat(c.id)}
-                    className={cn(
-                      "flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm hover:bg-white/70",
-                      activeChatId === c.id && "bg-white font-medium shadow-sm",
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{c.name}</span>
-                  </button>
-                </li>
-              );
-            })}
+        <nav aria-label="My chats" className="p-3">
+          <h3 className="mb-1.5 px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">My chats & private groups</h3>
+          {chats.data?.mine.length === 0 && <p className="px-2 text-sm text-muted-foreground">No chats yet.</p>}
+          <ul className="divide-y divide-border/70">
+            {chats.data?.mine.map((c) => (
+              <li key={c.id} className="py-0.5">
+                <button
+                  onClick={() => setActiveChat(c.id)}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-sm hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    activeChatId === c.id && "bg-white font-medium shadow-sm",
+                  )}
+                >
+                  <TopicMark chat={c} />
+                  <span className="truncate">{c.name}</span>
+                  {c.type === "PRIVATE_GROUP" && <Lock className="ml-auto h-3 w-3 shrink-0 text-muted-foreground" aria-label="Private" />}
+                </button>
+              </li>
+            ))}
           </ul>
         </nav>
 
-        <nav aria-label="Öffentliche Vereins-Channels">
-          <h3 className="mb-1 px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Öffentliche Vereins-Channels</h3>
-          <ul className="space-y-1">
+        <nav aria-label="Public channels" className="p-3">
+          <h3 className="mb-1.5 px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Clubs & councils</h3>
+          <ul className="divide-y divide-border/70">
             {chats.data?.publicChannels.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-2 px-2 py-1 text-sm">
+              <li key={c.id} className="flex items-center justify-between gap-2 px-2 py-2 text-sm">
                 <span className="min-w-0">
-                  <span className="flex items-start gap-1 break-words">
-                    <Hash className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span className="flex items-center gap-2.5 break-words">
+                    <TopicMark chat={c} />
                     {c.name}
                   </span>
-                  <span className="text-xs text-muted-foreground">{c.memberCount} Mitglieder</span>
+                  <span className="pl-5 text-xs text-muted-foreground">{c.memberCount} {c.memberCount === 1 ? "member" : "members"}</span>
                 </span>
                 {c.isMember ? (
                   <Button size="sm" variant="ghost" onClick={() => setActiveChat(c.id)}>
-                    Öffnen
+                    Open
                   </Button>
                 ) : (
                   <Button size="sm" variant="secondary" disabled={join.isPending} onClick={() => join.mutate(c.id)}>
-                    Beitreten
+                    Join
                   </Button>
                 )}
               </li>
             ))}
           </ul>
         </nav>
-        {chats.isError && <p className="px-2 text-sm text-destructive">Chats konnten nicht geladen werden.</p>}
+        {chats.isError && <p className="p-3 text-sm text-destructive">Chats could not be loaded.</p>}
       </aside>
 
       {active ? (
         <ChatWindow key={active.id} chat={active} user={user} />
       ) : (
-        <div className="flex items-center justify-center p-6 text-sm text-muted-foreground">Wähle einen Chat aus.</div>
+        <div className="flex items-center justify-center p-6 text-sm text-muted-foreground">Pick a chat.</div>
       )}
     </Card>
   );
@@ -126,14 +137,15 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
   });
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const count = messages.data?.messages.length ?? 0;
 
   useEffect(() => {
     getSocket().emit("room:join", chat.id);
   }, [chat.id]);
+  // scroll the message list itself; scrollIntoView would also scroll the page and make it jump
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [count]);
 
   const send = (e: React.FormEvent) => {
@@ -143,29 +155,29 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
       if (res.ok) {
         setDraft("");
         setError(null);
-      } else setError(res.error ?? "Senden fehlgeschlagen");
+      } else setError(res.error ?? "Could not send");
     });
   };
 
-  const Icon = TYPE_ICON[chat.type];
   return (
     <section className="flex min-h-0 flex-col">
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 truncate font-medium">
-            <Icon className="h-4 w-4 text-muted-foreground" />
+          <p className="flex items-center gap-2 truncate font-medium">
+            <TopicMark chat={chat} />
             {chat.name}
+            {chat.category && <span className="text-xs font-normal" style={{ color: CATEGORY[chat.category].text }}>{CATEGORY[chat.category].label}</span>}
           </p>
           <p className="truncate text-xs text-muted-foreground">
-            {chat.type === "PRIVATE_GROUP" && "Privat · nur für eingeladene Mitglieder sichtbar · "}
-            {chat.members.length} Mitglieder
+            {chat.type === "PRIVATE_GROUP" && "Private · only visible to invited members · "}
+            {chat.members.length} {chat.members.length === 1 ? "member" : "members"}
           </p>
         </div>
         {chat.type === "PRIVATE_GROUP" && <InviteDialog chat={chat} />}
       </header>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        {messages.isPending && <p className="text-sm text-muted-foreground">Lade Nachrichten …</p>}
+      <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        {messages.isPending && <p className="text-sm text-muted-foreground">Loading messages …</p>}
         {messages.data?.messages.map((m) => {
           const own = m.sender.id === user.id;
           return (
@@ -178,12 +190,11 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
             </div>
           );
         })}
-        <div ref={bottom} />
       </div>
 
       <form onSubmit={send} className="flex gap-2 border-t border-border p-3">
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} placeholder="Nachricht schreiben …" aria-label="Nachricht" />
-        <Button type="submit" size="icon" aria-label="Senden" disabled={!draft.trim()}>
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} placeholder="Write a message …" aria-label="Message" />
+        <Button type="submit" size="icon" aria-label="Send" disabled={!draft.trim()}>
           <Send className="h-4 w-4" />
         </Button>
       </form>
@@ -192,7 +203,7 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
   );
 }
 
-function UserSearch({ onPick, exclude = [], studentsOnly }: { onPick: (u: PublicUser) => void; exclude?: string[]; studentsOnly?: boolean }) {
+function UserSearch({ onPick, exclude = [], dmOnly }: { onPick: (u: PublicUser) => void; exclude?: string[]; dmOnly?: boolean }) {
   const [q, setQ] = useState("");
   const term = q.trim();
   const users = useQuery({
@@ -200,14 +211,14 @@ function UserSearch({ onPick, exclude = [], studentsOnly }: { onPick: (u: Public
     queryFn: () => api<{ users: PublicUser[] }>(`/api/users?q=${encodeURIComponent(term)}`),
     enabled: term.length >= 2,
   });
-  const results = (users.data?.users ?? []).filter((u) => !exclude.includes(u.id) && (!studentsOnly || u.role === "STUDENT"));
+  const results = (users.data?.users ?? []).filter((u) => !exclude.includes(u.id) && (!dmOnly || u.role === "STUDENT" || u.role === "PROFESSOR"));
 
   return (
     <div className="space-y-2">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name suchen (mind. 2 Zeichen)" aria-label="Person suchen" />
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name (min. 2 characters)" aria-label="Find a person" />
       {term.length >= 2 && (
         <ul className="max-h-40 space-y-1 overflow-y-auto">
-          {results.length === 0 && !users.isPending && <li className="text-sm text-muted-foreground">Niemand gefunden.</li>}
+          {results.length === 0 && !users.isPending && <li className="text-sm text-muted-foreground">Nobody found.</li>}
           {results.map((u) => (
             <li key={u.id}>
               <button
@@ -230,14 +241,15 @@ function CreateChatDialog({ user, onCreated }: { user: User; onCreated: (id: str
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"PRIVATE_GROUP" | "PUBLIC_CLUB">("PRIVATE_GROUP");
   const [name, setName] = useState("");
+  const [category, setCategory] = useState<EventCategory>("STUDY");
   const [members, setMembers] = useState<PublicUser[]>([]);
-  const canCreatePublic = user.role !== "STUDENT";
+  const canCreatePublic = user.role === "CLUB" || user.role === "COUNCIL" || user.role === "OFFICE";
 
   const create = useMutation({
     mutationFn: () =>
       api<{ id: string }>("/api/chats", {
         method: "POST",
-        body: type === "PRIVATE_GROUP" ? { type, name, memberIds: members.map((m) => m.id) } : { type, name },
+        body: type === "PRIVATE_GROUP" ? { type, name, category, memberIds: members.map((m) => m.id) } : { type, name, category },
       }),
     onSuccess: ({ id }) => {
       setOpen(false);
@@ -251,15 +263,15 @@ function CreateChatDialog({ user, onCreated }: { user: User; onCreated: (id: str
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm">
-          <Plus className="h-3.5 w-3.5" /> Neue Gruppe
+          <Plus className="h-3.5 w-3.5" /> New group
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogTitle>{type === "PRIVATE_GROUP" ? "Private Gruppe erstellen" : "Öffentlichen Channel erstellen"}</DialogTitle>
+        <DialogTitle>{type === "PRIVATE_GROUP" ? "Create a private group" : "Create a public channel"}</DialogTitle>
         <DialogDescription>
           {type === "PRIVATE_GROUP"
-            ? "Private Gruppen tauchen in keiner Suche auf. Nur eingeladene Mitglieder sehen sie."
-            : "Öffentliche Channels sind für alle sichtbar und mit einem Klick beitretbar."}
+            ? "Private groups never show up in search. Only invited members can see them."
+            : "Public channels are visible to everyone and can be joined with one click."}
         </DialogDescription>
         <form
           className="space-y-4"
@@ -269,10 +281,10 @@ function CreateChatDialog({ user, onCreated }: { user: User; onCreated: (id: str
           }}
         >
           {canCreatePublic && (
-            <div className="flex gap-2" role="radiogroup" aria-label="Art">
+            <div className="flex gap-2" role="radiogroup" aria-label="Type">
               {(["PRIVATE_GROUP", "PUBLIC_CLUB"] as const).map((t) => (
                 <Button key={t} type="button" size="sm" variant={type === t ? "default" : "outline"} onClick={() => setType(t)} aria-pressed={type === t}>
-                  {t === "PRIVATE_GROUP" ? "Privatgruppe" : "Öffentlicher Channel"}
+                  {t === "PRIVATE_GROUP" ? "Private group" : "Public channel"}
                 </Button>
               ))}
             </div>
@@ -281,9 +293,29 @@ function CreateChatDialog({ user, onCreated }: { user: User; onCreated: (id: str
             Name
             <Input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
           </Label>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium">Topic</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(CATEGORY) as EventCategory[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={category === c}
+                  onClick={() => setCategory(c)}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    category === c ? "bg-white shadow-sm ring-foreground/30" : "bg-white/50 ring-border hover:bg-white",
+                  )}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ background: CATEGORY[c].color }} aria-hidden />
+                  {CATEGORY[c].label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
           {type === "PRIVATE_GROUP" && (
             <div className="space-y-2">
-              <p className="text-sm font-medium">Mitglieder einladen</p>
+              <p className="text-sm font-medium">Invite members</p>
               {members.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {members.map((m) => (
@@ -292,7 +324,7 @@ function CreateChatDialog({ user, onCreated }: { user: User; onCreated: (id: str
                       key={m.id}
                       onClick={() => setMembers(members.filter((x) => x.id !== m.id))}
                       className="cursor-pointer rounded-full bg-secondary px-2.5 py-0.5 text-xs text-secondary-foreground"
-                      title="Entfernen"
+                      title="Remove"
                     >
                       {m.fullName} ×
                     </button>
@@ -304,7 +336,7 @@ function CreateChatDialog({ user, onCreated }: { user: User; onCreated: (id: str
           )}
           {create.isError && <p className="text-sm text-destructive">{create.error.message}</p>}
           <Button type="submit" disabled={create.isPending || !name.trim()}>
-            Erstellen
+            Create
           </Button>
         </form>
       </DialogContent>
@@ -329,9 +361,9 @@ function DirectMessageDialog({ onCreated }: { onCreated: (id: string) => void })
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogTitle>Direktnachricht</DialogTitle>
-        <DialogDescription>1:1-Chat mit verifizierten Studierenden.</DialogDescription>
-        <UserSearch studentsOnly onPick={(u) => start.mutate(u.id)} />
+        <DialogTitle>Direct message</DialogTitle>
+        <DialogDescription>1:1 chat with students and professors.</DialogDescription>
+        <UserSearch dmOnly onPick={(u) => start.mutate(u.id)} />
         {start.isError && <p className="text-sm text-destructive">{start.error.message}</p>}
       </DialogContent>
     </Dialog>
@@ -352,14 +384,14 @@ function InviteDialog({ chat }: { chat: MyChat }) {
     <Dialog onOpenChange={() => setInvited(null)}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
-          <UserPlus className="h-3.5 w-3.5" /> Einladen
+          <UserPlus className="h-3.5 w-3.5" /> Invite
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogTitle>In „{chat.name}“ einladen</DialogTitle>
-        <DialogDescription>Nur Mitglieder können neue Personen einladen.</DialogDescription>
+        <DialogTitle>Invite to “{chat.name}”</DialogTitle>
+        <DialogDescription>Only members can invite new people.</DialogDescription>
         <UserSearch exclude={chat.members.map((m) => m.id)} onPick={(u) => invite.mutate(u)} />
-        {invited && <p className="text-sm text-success">{invited} wurde eingeladen.</p>}
+        {invited && <p className="text-sm text-success">{invited} has been invited.</p>}
         {invite.isError && <p className="text-sm text-destructive">{invite.error.message}</p>}
       </DialogContent>
     </Dialog>
