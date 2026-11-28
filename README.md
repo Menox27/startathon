@@ -88,6 +88,17 @@ The very first page load takes 10–20 seconds while the site compiles. After th
 
 > **Windows PowerShell:** `cp` works as shown. In the classic *Command Prompt* use `copy` instead of `cp`.
 
+**Optional: mobile web app** (installable PWA on port 3001, its own folder, independent of the website) — in a **third terminal**, from the project folder:
+
+```bash
+cd mobile
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Then open http://localhost:3001 (best viewed with your browser's phone view). The backend allows it through `MOBILE_ORIGIN` in `backend/.env` (default `http://localhost:3001`).
+
 ---
 
 ## 4. Try it out
