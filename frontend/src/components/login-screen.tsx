@@ -118,6 +118,9 @@ export function LoginScreen() {
 
           {login.isError && <p className="text-sm text-destructive">Sign-in failed: {login.error.message}</p>}
         </Card>
+        <p className="text-center text-xs text-muted-foreground">
+          <a className="underline" href="/datenschutz">Privacy</a> · <a className="underline" href="/impressum">Imprint</a>
+        </p>
       </div>
     </main>
   );

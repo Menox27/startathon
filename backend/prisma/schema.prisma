@@ -120,6 +120,8 @@ model User {
   matchedTo   MatchSuggestion[] @relation("matchOther")
   /// Professors only: who may message them.
   dmPolicy    DmPolicy @default(ALL)
+  /// Set when the account was deleted. The personal data is gone at that point; the row stays so references still resolve.
+  deletedAt   DateTime?
   blocksGiven    Block[]  @relation("blocker")
   blocksReceived Block[]  @relation("blocked")
   reportsMade    Report[] @relation("reporter")

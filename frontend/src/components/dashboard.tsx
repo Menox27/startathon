@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
+import { DeleteAccount } from "./delete-account";
 import { Button } from "./ui/button";
 import type { User } from "@/lib/api";
 import { usePresenceHeartbeat } from "@/lib/queries";
@@ -49,6 +51,11 @@ export function Dashboard({ user }: { user: User }) {
           <ConnectPanel user={user} />
         </section>
       </main>
+      <footer className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-6 text-xs text-muted-foreground lg:px-6">
+        <Link className="underline" href="/impressum">Impressum</Link>
+        <Link className="underline" href="/datenschutz">Datenschutz</Link>
+        <DeleteAccount />
+      </footer>
       <EventDialog user={user} />
       <BuildingDialog user={user} />
     </div>

@@ -15,6 +15,7 @@ import { eventRoutes } from "./routes/events.js";
 import { matchRoutes } from "./routes/matches.js";
 import { safetyRoutes } from "./routes/safety.js";
 import { scheduleRoutes } from "./routes/schedule.js";
+import { accountRoutes } from "./routes/account.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { userRoutes } from "./routes/users.js";
 import { setupSocket } from "./socket.js";
@@ -65,6 +66,7 @@ export async function buildApp() {
     await secured.register(matchRoutes);
     await secured.register(safetyRoutes);
     await secured.register(scheduleRoutes);
+    await secured.register(accountRoutes);
   });
 
   app.addHook("preClose", async () => {
