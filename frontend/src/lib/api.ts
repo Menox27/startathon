@@ -167,6 +167,8 @@ export const LANGUAGE_LABEL: Record<LanguageCode, string> = {
 };
 /** Age in whole years from a birth year, as the server computes it. */
 export const ageFromBirthYear = (birthYear: number) => new Date().getFullYear() - birthYear;
+/** Lowest age a birth year can mean (birthday unknown). Same rule as the server's eligibility checks. */
+export const minAgeFromBirthYear = (birthYear: number) => new Date().getFullYear() - birthYear - 1;
 export const INTEREST_LABEL: Record<Interest, string> = {
   SPORTS: "Sports",
   MUSIC: "Music",

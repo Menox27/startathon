@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EyeOff, MessageCircle, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { api, ageFromBirthYear, ApiError, type User } from "@/lib/api";
+import { api, ageFromBirthYear, ApiError, minAgeFromBirthYear, type User } from "@/lib/api";
 import { useCampusStore } from "@/lib/store";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
@@ -47,7 +47,8 @@ export function MatchesCard({ user }: { user: User }) {
     onError: (e) => setError(e instanceof ApiError ? e.message : "Could not open the chat."),
   });
 
-  const age = user.birthYear ? ageFromBirthYear(user.birthYear) : null;
+  // Same lowest-possible-age rule as the server: the birthday is unknown, so the switch stays off until the year is over.
+  const age = user.birthYear ? minAgeFromBirthYear(user.birthYear) : null;
   const adult = age !== null && age >= 18;
 
   return (

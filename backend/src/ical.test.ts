@@ -96,3 +96,21 @@ test("an impossible date such as 31 February is skipped, not moved to another da
   assert.equal(report.events.length, 0);
   assert.equal(report.counts.skipped, 1);
 });
+
+test("two lessons whose UIDs only differ after 200 characters stay two lessons", () => {
+  const prefix = "X".repeat(220);
+  const ev = (suffix: string, day: string) => `BEGIN:VEVENT
+UID:${prefix}${suffix}
+DTSTART:${day}T100000
+DTEND:${day}T120000
+SUMMARY:${suffix}
+END:VEVENT`;
+  const text = `BEGIN:VCALENDAR
+VERSION:2.0
+${ev("A", "20270105")}
+${ev("B", "20270106")}
+END:VCALENDAR`;
+  const report = parseIcs(text, new Date(2026, 11, 9));
+  assert.equal(report.events.length, 2);
+  assert.notEqual(report.events[0].uid, report.events[1].uid);
+});

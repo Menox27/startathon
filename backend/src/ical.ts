@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * Minimal iCalendar (RFC 5545) reader for timetables. Reads VEVENTs with DTSTART/DTEND, UID, SUMMARY, LOCATION.
  * Not supported on purpose, and reported instead of guessed: recurrence rules (RRULE), all-day events, and
@@ -145,7 +147,8 @@ export function parseIcs(text: string, now = new Date()): IcsReport {
       continue;
     }
     report.events.push({
-      uid: clean(uid, 200),
+      // Long UIDs are hashed, not cut: cutting could merge two different lessons into one row.
+      uid: uid.length > 200 ? "sha256:" + createHash("sha256").update(uid).digest("hex") : clean(uid, 200),
       title: clean(unescapeText(get("SUMMARY")?.value ?? "Untitled"), 200) || "Untitled",
       location: clean(unescapeText(get("LOCATION")?.value ?? ""), 200) || null,
       start: start.date,
