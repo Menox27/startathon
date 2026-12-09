@@ -18,6 +18,10 @@ export async function accountRoutes(app: FastifyInstance) {
     const body = z.object({ confirm: z.literal("DELETE") }).strict().safeParse(req.body);
     if (!body.success) fail(400, 'Confirm the deletion by sending {"confirm":"DELETE"}.');
     const me = req.user.sub;
+    // First: if this step fails, the request fails and nothing is deleted. Once it succeeds, no old session survives,
+    // even if a later step fails. Every session of this person ends, on every device.
+    await endAllSessions(me);
+    app.io.in(`user:${me}`).disconnectSockets(true);
 
     await prisma.$transaction([
       prisma.message.deleteMany({ where: { senderId: me } }),
@@ -49,9 +53,6 @@ export async function accountRoutes(app: FastifyInstance) {
     await clearCheckin(redis, me);
     await clearPresence(redis, me);
     await clearProfessor(redis, me);
-    // Every session of this person ends, on every device, not only the one used for the request.
-    await endAllSessions(me);
-    app.io.in(`user:${me}`).disconnectSockets(true);
     return { ok: true };
   });
 }

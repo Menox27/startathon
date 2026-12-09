@@ -70,12 +70,14 @@ export function usePresenceHeartbeat(role: Role) {
   const qc = useQueryClient();
   const active = useRef(false);
   const [expired, setExpired] = useState(false);
+  // Off until the student presses the button. Opening the app never shares anything.
+  const [sharing, setSharing] = useState(false);
   // bumping this re-runs the effect, which checks in again and restarts the heartbeat
   const [attempt, setAttempt] = useState(0);
   const refresh = () => qc.invalidateQueries({ queryKey: ["buildings"] });
 
   useEffect(() => {
-    if (!buildingId) {
+    if (!sharing || !buildingId) {
       if (active.current) {
         active.current = false;
         api("/api/presence", { method: "DELETE" }).then(refresh, () => {});
@@ -108,7 +110,17 @@ export function usePresenceHeartbeat(role: Role) {
     }, () => {});
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buildingId, role, qc, attempt]);
+  }, [sharing, buildingId, role, qc, attempt]);
 
-  return { expired, checkIn: () => setAttempt((n) => n + 1) };
+  return {
+    sharing,
+    expired,
+    /** Explicit start (button press): a fresh two-hour check-in. */
+    share: () => {
+      setExpired(false);
+      setAttempt((n) => n + 1);
+      setSharing(true);
+    },
+    stop: () => setSharing(false),
+  };
 }

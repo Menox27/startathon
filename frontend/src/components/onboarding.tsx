@@ -4,9 +4,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   api,
-  ageFromBirthYear,
   ApiError,
   FACULTY_LABEL,
+  minAgeFromBirthYear,
   INTEREST_LABEL,
   INTERESTS,
   LANGUAGE_CODES,
@@ -44,7 +44,8 @@ export function Onboarding({ user }: { user: User }) {
 
   const year = Number(birthYear);
   const yearValid = Number.isInteger(year) && year >= thisYear() - 100 && year <= thisYear();
-  const age = yearValid ? ageFromBirthYear(year) : null;
+  // Same lowest-possible-age rule as the server (the birthday is unknown).
+  const age = yearValid ? minAgeFromBirthYear(year) : null;
   const tooYoung = age !== null && age < MIN_AGE;
   const canMatch = age !== null && age >= MATCHING_MIN_AGE;
 

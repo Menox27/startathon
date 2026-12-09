@@ -29,12 +29,21 @@ export function Dashboard({ user }: { user: User }) {
   return (
     <div className="min-h-dvh">
       <Header user={user} />
-      {presence.expired && (
+      {user.role === "STUDENT" && (
         <div role="status" className="mx-auto mb-3 flex max-w-[1480px] flex-wrap items-center gap-3 px-4 text-sm lg:px-6">
-          <span>Your check-in has expired, so you are no longer shown on the map.</span>
-          <Button size="sm" variant="outline" onClick={() => presence.checkIn()}>
-            Check in again
-          </Button>
+          {presence.expired && <span>Your check-in has expired, so you are no longer shown on the map.</span>}
+          {presence.sharing ? (
+            <>
+              <span>You are shown on the map for up to two hours.</span>
+              <Button size="sm" variant="outline" onClick={presence.stop}>
+                Stop sharing
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="outline" onClick={presence.share}>
+              Share my presence for 2 hours
+            </Button>
+          )}
         </div>
       )}
       <main className="mx-auto grid max-w-[1480px] gap-5 px-4 pb-8 lg:grid-cols-12 lg:px-6">
