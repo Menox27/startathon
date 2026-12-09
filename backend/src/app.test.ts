@@ -127,7 +127,7 @@ test("presence: building id only; viewers see only same-faculty / same-interest 
 test("attend: only approved events, idempotent, withdraw", async () => {
   const body = { title: "Attend", buildingId: "mensa", startTime: new Date().toISOString(), endTime: new Date(Date.now() + 3600e3).toISOString() };
   const rejected = (await as("club", { method: "POST", url: "/api/events", payload: { ...body, category: "CLUB" } })).json().event.id;
-  await as("office", { method: "PATCH", url: `/api/events/${rejected}/status`, payload: { status: "REJECTED" } });
+  await as("office", { method: "PATCH", url: `/api/events/${rejected}/status`, payload: { status: "REJECTED", reason: "SPAM" } });
   assert.equal((await as("student2", { method: "POST", url: `/api/events/${rejected}/attend` })).statusCode, 404);
   const id = (await as("council", { method: "POST", url: "/api/events", payload: { ...body, category: "CLUB" } })).json().event.id;
   const names = (r: { json(): { event: { attendees: { user: { id: string } }[] } } }) => r.json().event.attendees.map((a) => a.user.id);

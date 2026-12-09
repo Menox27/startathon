@@ -39,6 +39,30 @@ export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
 export type PublicUser = { id: string; fullName: string; role: Role };
 export type Persona = { key: string; uniId: string; fullName: string; role: Role };
 export type EventStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type RejectReason = "INAPPROPRIATE" | "MISLEADING" | "SPAM" | "NOT_UNIVERSITY" | "DUPLICATE" | "OTHER";
+export const REJECT_REASON_LABEL: Record<RejectReason, string> = {
+  INAPPROPRIATE: "Inappropriate content",
+  MISLEADING: "Misleading information",
+  SPAM: "Spam or advertising",
+  NOT_UNIVERSITY: "Not a university event",
+  DUPLICATE: "Duplicate of another event",
+  OTHER: "Other (please explain)",
+};
+export type EventReportReason = "MISLEADING" | "SPAM" | "INAPPROPRIATE" | "UNSAFE" | "OTHER";
+export const EVENT_REPORT_REASON_LABEL: Record<EventReportReason, string> = {
+  MISLEADING: "Misleading",
+  SPAM: "Spam",
+  INAPPROPRIATE: "Inappropriate",
+  UNSAFE: "Unsafe",
+  OTHER: "Something else",
+};
+export type EventReportItem = {
+  id: string;
+  reason: EventReportReason;
+  note: string | null;
+  createdAt: string;
+  event: { id: string; title: string; status: EventStatus; createdBy: { fullName: string } };
+};
 export type EventCategory = "STUDY" | "LEISURE" | "TRAINING" | "CLUB" | "CAREER";
 export type CampusEvent = {
   id: string;
@@ -48,6 +72,9 @@ export type CampusEvent = {
   startTime: string;
   endTime: string;
   status: EventStatus;
+  /** set only on rejected events; visible to the creator */
+  rejectionReason: RejectReason | null;
+  rejectionNote: string | null;
   category: EventCategory;
   tags: Interest[];
   faculty: Faculty | null;

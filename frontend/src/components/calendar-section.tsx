@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, getISODay, isPast, isToday, parseISO, startOfWeek } from "date-fns";
 import { enGB } from "date-fns/locale";
 import { Check, ChevronLeft, ChevronRight, MapPin, Plus, ShieldCheck, SlidersHorizontal, Users, X } from "lucide-react";
@@ -8,10 +8,14 @@ import { useState } from "react";
 import {
   api,
   CATEGORY,
+  EVENT_REPORT_REASON_LABEL,
+  type EventReportItem,
   FACULTY_LABEL,
   INTEREST_LABEL,
   INTERESTS,
   MATCH_PALETTE,
+  REJECT_REASON_LABEL,
+  type RejectReason,
   type CampusEvent,
   type EventCategory,
   type Interest,
@@ -549,15 +553,43 @@ export function EventFormDialog({ user }: { user: User }) {
   );
 }
 
-/** Visible only to OFFICE (the API enforces it as well): club events wait here for approval. */
+/** Reason and optional note for a rejection, shared by the approval queue and the report queue. */
+function ReasonFields({ reason, note, onReason, onNote }: { reason: RejectReason; note: string; onReason: (r: RejectReason) => void; onNote: (n: string) => void }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)]">
+      <NativeSelect aria-label="Rejection reason" value={reason} onChange={(e) => onReason(e.target.value as RejectReason)}>
+        {(Object.keys(REJECT_REASON_LABEL) as RejectReason[]).map((r) => (
+          <option key={r} value={r}>
+            {REJECT_REASON_LABEL[r]}
+          </option>
+        ))}
+      </NativeSelect>
+      <Input aria-label="Explanation" maxLength={500} placeholder={reason === "OTHER" ? "Explanation (required)" : "Explanation (optional)"} value={note} onChange={(e) => onNote(e.target.value)} />
+    </div>
+  );
+}
+
+/** Visible only to OFFICE (the API enforces it as well): club events wait here for approval; reports are handled below. */
 function ModerationDialog({ events }: { events: CampusEvent[] }) {
   const qc = useQueryClient();
   const pending = events.filter((e) => e.status === "PENDING" && !isPast(new Date(e.endTime)));
+  const reports = useQuery({ queryKey: ["event-reports"], queryFn: () => api<{ reports: EventReportItem[] }>("/api/event-reports").then((d) => d.reports) });
+  const [reasons, setReasons] = useState<Record<string, { reason: RejectReason; note: string }>>({});
+  const draft = (id: string) => reasons[id] ?? { reason: "OTHER" as RejectReason, note: "" };
+  const setDraft = (id: string, v: Partial<{ reason: RejectReason; note: string }>) => setReasons((r) => ({ ...r, [id]: { ...draft(id), ...v } }));
+  const refresh = () =>
+    Promise.all([qc.invalidateQueries({ queryKey: ["events"] }), qc.invalidateQueries({ queryKey: ["recommendations"] }), qc.invalidateQueries({ queryKey: ["event-reports"] })]);
   const moderate = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: "APPROVED" | "REJECTED" }) =>
-      api(`/api/events/${id}/status`, { method: "PATCH", body: { status } }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["events"] }), qc.invalidateQueries({ queryKey: ["recommendations"] })]),
+    mutationFn: (v: { id: string; status: "APPROVED" } | { id: string; status: "REJECTED"; reason: RejectReason; note: string }) =>
+      api(`/api/events/${v.id}/status`, { method: "PATCH", body: v.status === "APPROVED" ? { status: "APPROVED" } : { status: "REJECTED", reason: v.reason, note: v.note || undefined } }),
+    onSuccess: refresh,
   });
+  const decideReport = useMutation({
+    mutationFn: (v: { id: string; action: "DISMISS" } | { id: string; action: "REMOVE"; reason: RejectReason; note: string }) =>
+      api(`/api/event-reports/${v.id}`, { method: "PATCH", body: v.action === "DISMISS" ? { action: "DISMISS" } : { action: "REMOVE", reason: v.reason, note: v.note || undefined } }),
+    onSuccess: refresh,
+  });
+  const openReports = reports.data ?? [];
 
   return (
     <Dialog>
@@ -569,7 +601,41 @@ function ModerationDialog({ events }: { events: CampusEvent[] }) {
       </DialogTrigger>
       <DialogContent className="max-w-xl">
         <DialogTitle>Moderation</DialogTitle>
-        <DialogDescription>Approve or reject events submitted by clubs.</DialogDescription>
+        <DialogDescription>Approve or reject events submitted by clubs, and handle reports from students.</DialogDescription>
+        <h3 className="text-sm font-semibold">Reported events ({openReports.length})</h3>
+        {openReports.length === 0 && <p className="text-sm text-muted-foreground">No open reports.</p>}
+        <ul className="space-y-2">
+          {openReports.map((r) => {
+            const d = draft(r.id);
+            return (
+              <li key={r.id} className="space-y-2 rounded-2xl border border-border bg-white/60 p-3">
+                <p className="font-medium">{r.event.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  Reported as {EVENT_REPORT_REASON_LABEL[r.reason]} · by {r.event.createdBy.fullName}
+                  {r.event.status !== "APPROVED" && " · no longer approved"}
+                </p>
+                {r.note && <p className="text-sm">“{r.note}”</p>}
+                <ReasonFields reason={d.reason} note={d.note} onReason={(reason) => setDraft(r.id, { reason })} onNote={(note) => setDraft(r.id, { note })} />
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={decideReport.isPending} onClick={() => decideReport.mutate({ id: r.id, action: "DISMISS" })}>
+                    Dismiss report
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={decideReport.isPending || (d.reason === "OTHER" && !d.note.trim())}
+                    onClick={() => decideReport.mutate({ id: r.id, action: "REMOVE", reason: d.reason, note: d.note.trim() })}
+                  >
+                    Remove event
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {decideReport.isError && <p className="text-sm text-destructive">{decideReport.error.message}</p>}
+
+        <h3 className="pt-2 text-sm font-semibold">Waiting for approval</h3>
         {pending.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing waiting for approval.</p>
         ) : (
@@ -582,11 +648,17 @@ function ModerationDialog({ events }: { events: CampusEvent[] }) {
                   {format(new Date(e.startTime), "EEE d MMM, HH:mm", { locale: enGB })}–{hm(e.endTime)} · {BUILDING_LABEL[e.buildingId]} · {e.createdBy.fullName}
                 </p>
                 {e.description && <p className="text-sm">{e.description}</p>}
+                <ReasonFields reason={draft(e.id).reason} note={draft(e.id).note} onReason={(reason) => setDraft(e.id, { reason })} onNote={(note) => setDraft(e.id, { note })} />
                 <div className="flex gap-2">
                   <Button size="sm" variant="success" disabled={moderate.isPending} onClick={() => moderate.mutate({ id: e.id, status: "APPROVED" })}>
                     <Check className="h-3.5 w-3.5" /> Approve
                   </Button>
-                  <Button size="sm" variant="outline" disabled={moderate.isPending} onClick={() => moderate.mutate({ id: e.id, status: "REJECTED" })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={moderate.isPending || (draft(e.id).reason === "OTHER" && !draft(e.id).note.trim())}
+                    onClick={() => moderate.mutate({ id: e.id, status: "REJECTED", reason: draft(e.id).reason, note: draft(e.id).note.trim() })}
+                  >
                     <X className="h-3.5 w-3.5" /> Reject
                   </Button>
                 </div>

@@ -58,6 +58,29 @@ enum ReportStatus {
   CLOSED
 }
 
+/// Why the office rejected an event. The creator sees this (statement of reasons, DSA Art. 17).
+enum RejectReason {
+  INAPPROPRIATE
+  MISLEADING
+  SPAM
+  NOT_UNIVERSITY
+  DUPLICATE
+  OTHER
+}
+
+enum EventReportReason {
+  MISLEADING
+  SPAM
+  INAPPROPRIATE
+  UNSAFE
+  OTHER
+}
+
+enum EventReportOutcome {
+  DISMISSED
+  REMOVED
+}
+
 enum ChatType {
   PUBLIC_CLUB
   PRIVATE_GROUP
@@ -101,6 +124,7 @@ model User {
   blocksReceived Block[]  @relation("blocked")
   reportsMade    Report[] @relation("reporter")
   reportsAgainst Report[] @relation("reported")
+  eventReports   EventReport[]
 }
 
 /// One-sided: A blocks B. Either direction stops direct messages and matching between them.
@@ -182,8 +206,29 @@ model Event {
   createdBy   User        @relation(fields: [createdById], references: [id])
   createdAt   DateTime    @default(now())
   attendees   EventAttendee[]
+  /// Set when status is REJECTED, cleared on approval.
+  rejectionReason RejectReason?
+  rejectionNote   String?
+  reports     EventReport[]
 
   @@index([status, startTime])
+}
+
+/// A user flags an approved event. The office decides; the reporter learns the outcome, not who decided.
+model EventReport {
+  id        String              @id @default(cuid())
+  eventId   String
+  event     Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  reporterId String
+  reporter  User                @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason    EventReportReason
+  note      String?
+  status    ReportStatus        @default(OPEN)
+  outcome   EventReportOutcome?
+  createdAt DateTime            @default(now())
+
+  @@unique([eventId, reporterId])
+  @@index([status, createdAt])
 }
 
 model EventAttendee {
