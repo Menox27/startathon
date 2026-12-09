@@ -125,6 +125,7 @@ model User {
   reportsMade    Report[] @relation("reporter")
   reportsAgainst Report[] @relation("reported")
   eventReports   EventReport[]
+  scheduleEntries ScheduleEntry[]
 }
 
 /// One-sided: A blocks B. Either direction stops direct messages and matching between them.
@@ -275,6 +276,23 @@ model Course {
   lecturer    User?    @relation(fields: [lecturerId], references: [id])
 
   @@index([faculty, weekday])
+}
+
+/** One dated lesson from a student's imported timetable. Only the owner ever sees it. */
+model ScheduleEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// iCalendar UID: re-importing the same file updates entries instead of duplicating them.
+  uid       String
+  title     String
+  location  String?
+  start     DateTime
+  end       DateTime
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, uid])
+  @@index([userId, start])
 }
 
 model ChatMember {

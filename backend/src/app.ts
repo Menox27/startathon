@@ -14,6 +14,7 @@ import { courseRoutes } from "./routes/courses.js";
 import { eventRoutes } from "./routes/events.js";
 import { matchRoutes } from "./routes/matches.js";
 import { safetyRoutes } from "./routes/safety.js";
+import { scheduleRoutes } from "./routes/schedule.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { userRoutes } from "./routes/users.js";
 import { setupSocket } from "./socket.js";
@@ -44,7 +45,9 @@ export async function buildApp() {
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ZodError) return reply.code(400).send({ error: "Validation failed", issues: err.issues });
     const status = (err as { statusCode?: number }).statusCode ?? 500;
-    if (status < 500) return reply.code(status).send({ error: (err as Error).message });
+    // Some errors carry a structured report (e.g. the timetable health check): pass it on.
+    const details = (err as { details?: unknown }).details;
+    if (status < 500) return reply.code(status).send({ error: (err as Error).message, ...(details ? { details } : {}) });
     req.log.error(err);
     return reply.code(500).send({ error: "Internal Server Error" });
   });
@@ -61,6 +64,7 @@ export async function buildApp() {
     await secured.register(userRoutes);
     await secured.register(matchRoutes);
     await secured.register(safetyRoutes);
+    await secured.register(scheduleRoutes);
   });
 
   app.addHook("preClose", async () => {

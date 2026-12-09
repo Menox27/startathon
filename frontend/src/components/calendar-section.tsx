@@ -28,6 +28,7 @@ import { useCampusStore, useMatchColor } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { TimetableImport } from "./timetable-import";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Input, Label, NativeSelect, Textarea } from "./ui/input";
@@ -50,6 +51,9 @@ export function CategoryTag({ category, className }: { category: EventCategory; 
 export function CalendarPanel({ user }: { user: User }) {
   return (
     <Card className="flex h-full min-h-0 flex-col">
+      <div className="flex justify-end px-4 pt-3">
+        <TimetableImport user={user} />
+      </div>
       <Schedule user={user} />
       <Recommendations user={user} />
     </Card>

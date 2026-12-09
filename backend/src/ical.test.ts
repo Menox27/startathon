@@ -1,0 +1,91 @@
+// Timetable parser: unit tests with a fixed "now" and the local fixture file.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { MAX_EVENTS, parseIcs, zonedToUtc } from "./ical.js";
+
+const fixture = readFileSync(fileURLToPath(new URL("./fixtures/timetable.ics", import.meta.url)), "utf8");
+const NOW = new Date("2026-12-09T12:00:00Z");
+
+test("Europe/Berlin wall time becomes the right UTC instant, winter and summer", () => {
+  assert.equal(new Date(zonedToUtc("Europe/Berlin", 2026, 12, 14, 8, 15, 0)).toISOString(), "2026-12-14T07:15:00.000Z");
+  assert.equal(new Date(zonedToUtc("Europe/Berlin", 2026, 7, 1, 10, 0, 0)).toISOString(), "2026-07-01T08:00:00.000Z");
+});
+
+test("fixture: usable entries are read, recurring/cancelled/broken ones are reported, not guessed", () => {
+  const r = parseIcs(fixture, NOW);
+  assert.equal(r.ok, true);
+  assert.deepEqual(
+    r.events.map((e) => [e.uid, e.start.toISOString(), e.end.toISOString()]),
+    [
+      ["ws26-ET-101-20261214@thws-test", "2026-12-14T07:15:00.000Z", "2026-12-14T08:45:00.000Z"],
+      ["ws26-ET-102-20261215@thws-test", "2026-12-15T09:00:00.000Z", "2026-12-15T10:30:00.000Z"],
+      ["ws26-ET-103-20261216@thws-test", "2026-12-16T12:00:00.000Z", "2026-12-16T13:15:00.000Z"],
+    ],
+  );
+  assert.equal(r.counts.seen, 6);
+  assert.equal(r.counts.usable, 3);
+  assert.equal(r.counts.skipped, 2, "one recurring entry and one end-before-start entry");
+  assert.ok(r.warnings.some((w) => /recurring/.test(w)));
+  assert.ok(r.warnings.some((w) => /cancelled/.test(w)));
+});
+
+test("text is unescaped and cleaned; the description is not stored", () => {
+  const e = parseIcs(fixture, NOW).events[0];
+  assert.equal(e.title, "Mathematik 2, Übung");
+  assert.equal(e.location, "H 1.01; Hauptgebäude");
+});
+
+test("not a calendar, empty calendar and oversized files are errors", () => {
+  assert.equal(parseIcs("hello", NOW).ok, false);
+  assert.match(parseIcs("hello", NOW).errors[0], /not an iCalendar/);
+  const empty = "BEGIN:VCALENDAR\nEND:VCALENDAR";
+  assert.match(parseIcs(empty, NOW).errors.join(" "), /No usable entries/);
+  assert.match(parseIcs("x".repeat(1_000_001), NOW).errors[0], /too large/);
+});
+
+test("too many entries is refused", () => {
+  const ev = "BEGIN:VEVENT\nUID:x\nDTSTART:20261214T080000Z\nDTEND:20261214T090000Z\nEND:VEVENT\n";
+  const big = `BEGIN:VCALENDAR\n${ev.repeat(MAX_EVENTS + 1)}END:VCALENDAR`;
+  assert.match(parseIcs(big, NOW).errors[0], /Too many entries/);
+});
+
+test("entries outside the window (30 days back, a year ahead) are not stored", () => {
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT", "UID:old", "DTSTART:20260101T080000Z", "DTEND:20260101T090000Z", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:far", "DTSTART:20280101T080000Z", "DTEND:20280101T090000Z", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:now", "DTSTART:20261210T080000Z", "DTEND:20261210T090000Z", "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\n");
+  const r = parseIcs(ics, NOW);
+  assert.deepEqual(r.events.map((e) => e.uid), ["now"]);
+  assert.equal(r.counts.outsideWindow, 2);
+});
+
+test("duplicate UIDs and all-day entries are skipped with a warning", () => {
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT", "UID:dup", "DTSTART:20261214T080000Z", "DTEND:20261214T090000Z", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:dup", "DTSTART:20261214T100000Z", "DTEND:20261214T110000Z", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:day", "DTSTART;VALUE=DATE:20261214", "DTEND;VALUE=DATE:20261215", "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\n");
+  const r = parseIcs(ics, NOW);
+  assert.equal(r.events.length, 1);
+  assert.ok(r.warnings.some((w) => /Duplicate/.test(w)));
+  assert.ok(r.warnings.some((w) => /all-day/.test(w)));
+});
+
+test("unsupported time zones are skipped, not guessed", () => {
+  const ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:ny\nDTSTART;TZID=America/New_York:20261214T080000\nDTEND;TZID=America/New_York:20261214T090000\nEND:VEVENT\nEND:VCALENDAR";
+  const r = parseIcs(ics, NOW);
+  assert.equal(r.events.length, 0);
+  assert.equal(r.counts.skipped, 1);
+});
+
+test("folded lines are joined before reading", () => {
+  const ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:fold\r\nDTSTART:20261214T080000Z\r\nDTEND:20261214T090000Z\r\nSUMMARY:Very long\r\n  title\r\nEND:VEVENT\r\nEND:VCALENDAR";
+  assert.equal(parseIcs(ics, NOW).events[0].title, "Very long title"); // one folding space is removed, the second belongs to the text
+});
