@@ -29,6 +29,9 @@ import { cn } from "@/lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { TimetableImport } from "./timetable-import";
+import { ThemeEditor } from "./office-tools";
+import { MyEventReportsDialog } from "./my-tools";
+import { DmReportsQueue } from "./office-tools";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Input, Label, NativeSelect, Textarea } from "./ui/input";
@@ -52,6 +55,7 @@ export function CalendarPanel({ user }: { user: User }) {
   return (
     <Card className="flex h-full min-h-0 flex-col">
       <div className="flex justify-end px-4 pt-3">
+        <MyEventReportsDialog />
         <TimetableImport user={user} />
       </div>
       <Schedule user={user} />
@@ -159,6 +163,9 @@ function Schedule({ user }: { user: User }) {
       {user.role === "OFFICE" && (
         <div className="px-3 pb-2">
           <ModerationDialog events={events.data ?? []} />
+          <div className="mt-2">
+            <ThemeEditor />
+          </div>
         </div>
       )}
     </section>
@@ -671,6 +678,7 @@ function ModerationDialog({ events }: { events: CampusEvent[] }) {
           </ul>
         )}
         {moderate.isError && <p className="text-sm text-destructive">{moderate.error.message}</p>}
+        <DmReportsQueue />
       </DialogContent>
     </Dialog>
   );

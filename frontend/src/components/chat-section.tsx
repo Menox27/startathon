@@ -8,6 +8,7 @@ import { api, CATEGORY, REPORT_REASON_LABEL, ROLE_LABEL, type EventCategory, typ
 import { getSocket } from "@/lib/socket";
 import { useCampusStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { BlocksDialog } from "./my-tools";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
@@ -73,6 +74,7 @@ export function ChatSection({ user }: { user: User }) {
         <div className="flex flex-wrap gap-2 p-3">
           <CreateChatDialog user={user} onCreated={opened} />
           {(user.role === "STUDENT" || user.role === "PROFESSOR") && <DirectMessageDialog onCreated={opened} />}
+          <BlocksDialog />
         </div>
 
         <nav aria-label="My chats" className="p-3">

@@ -184,6 +184,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** structured extra info from the server, e.g. the failing contrast pairs */
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -198,6 +200,6 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     body: hasBody ? JSON.stringify(init.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText, data.details);
   return data as T;
 }
