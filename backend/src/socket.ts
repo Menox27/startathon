@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Server } from "socket.io";
 import { z } from "zod";
-import { COOKIE_NAME, isRevoked, type SessionUser } from "./auth.js";
+import { COOKIE_NAME, isSessionEnded, type SessionUser } from "./auth.js";
 import { prisma } from "./db.js";
 import { sendMessage } from "./messages.js";
 
@@ -17,7 +17,7 @@ export function setupSocket(app: FastifyInstance, io: Server) {
     try {
       const token = app.parseCookie(socket.handshake.headers.cookie ?? "")[COOKIE_NAME];
       const user = app.jwt.verify<SessionUser>(token ?? "");
-      if (!user.jti || (await isRevoked(user.jti))) throw new Error("revoked");
+      if (await isSessionEnded(user)) throw new Error("revoked");
       socket.data.user = user;
       next();
     } catch {
@@ -28,6 +28,8 @@ export function setupSocket(app: FastifyInstance, io: Server) {
   io.on("connection", async (socket) => {
     const userId = (socket.data.user as SessionUser).sub;
     socket.join(`user:${userId}`);
+    // Lets logout and account deletion disconnect this exact connection right away.
+    socket.join(`session:${(socket.data.user as SessionUser).jti}`);
     const memberships = await prisma.chatMember.findMany({ where: { userId }, select: { roomId: true } });
     socket.join(memberships.map((m) => `room:${m.roomId}`));
 

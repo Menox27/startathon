@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { revokeSession } from "../auth.js";
+import { endAllSessions } from "../auth.js";
 import { prisma, redis } from "../db.js";
 import { fail } from "../http.js";
 import { clearCheckin, clearPresence, clearProfessor } from "../presence.js";
@@ -49,7 +49,9 @@ export async function accountRoutes(app: FastifyInstance) {
     await clearCheckin(redis, me);
     await clearPresence(redis, me);
     await clearProfessor(redis, me);
-    if (req.user.jti) await revokeSession(req.user.jti);
+    // Every session of this person ends, on every device, not only the one used for the request.
+    await endAllSessions(me);
+    app.io.in(`user:${me}`).disconnectSockets(true);
     return { ok: true };
   });
 }

@@ -54,7 +54,10 @@ export async function authRoutes(app: FastifyInstance) {
     // Revoke the session server-side: a copied cookie stops working at once, not at expiry.
     try {
       const session = await req.jwtVerify<SessionUser>();
-      if (session.jti) await revokeSession(session.jti);
+      if (session.jti) {
+        await revokeSession(session.jti);
+        app.io.in(`session:${session.jti}`).disconnectSockets(true);
+      }
     } catch {
       // no valid session cookie: nothing to revoke
     }

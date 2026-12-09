@@ -61,9 +61,25 @@ export function usePresenceHeartbeat(role: Role) {
       return;
     }
     active.current = true;
-    const beat = () => api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, () => {});
-    beat();
-    const timer = setInterval(beat, 60_000);
-    return () => clearInterval(timer);
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const beat = () =>
+      api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, (err) => {
+        // 409: the 2-hour check-in ran out. Stop; the student has to switch Connect on again.
+        if (err instanceof ApiError && err.status === 409) clearInterval(timer);
+      });
+    // The explicit check-in comes first: the backend rejects heartbeats without it.
+    api("/api/presence/checkin", { method: "POST", body: { buildingId } }).then(
+      () => {
+        if (cancelled) return;
+        beat();
+        timer = setInterval(beat, 60_000);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [buildingId, qc]);
 }

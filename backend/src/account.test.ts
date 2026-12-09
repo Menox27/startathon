@@ -103,3 +103,13 @@ test("events the person created stay, shown under the neutral name; references s
   void club;
   await prisma.event.delete({ where: { id: event.id } });
 });
+
+test("deleting also ends the person's other sessions, not only the one used", async () => {
+  await makeStudent();
+  // A second login from another device, issued two minutes before the deletion.
+  const otherToken = app.jwt.sign({ sub: userId, role: "STUDENT", jti: randomUUID(), iat: Math.floor(Date.now() / 1000) - 120 });
+  const res = await as("DELETE", "/api/users/me", { confirm: "DELETE" });
+  assert.equal(res.statusCode, 200);
+  const other = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: `${COOKIE_NAME}=${otherToken}` } });
+  assert.equal(other.statusCode, 401, "the other device must be signed out too");
+});
