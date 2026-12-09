@@ -97,3 +97,16 @@ test("delete removes every imported entry", async () => {
   assert.equal(res.json().removed, 2);
   assert.equal((await as("student", "GET", "/api/schedule")).json().entries.length, 0);
 });
+
+test("a calendar with no lessons in the supported range is refused and keeps the stored timetable", async () => {
+  await as("student", "POST", "/api/schedule/import", { ics: ics(three) });
+  const before = (await as("student", "GET", "/api/schedule")).json().entries.length;
+  assert.equal(before, three.length, "precondition: a timetable is stored");
+  const outside = ics([
+    { uid: "OLD-1", title: "Vergangen", day: -400 },
+    { uid: "FAR-1", title: "Weit weg", day: 400 },
+  ]);
+  const res = await as("student", "POST", "/api/schedule/import", { ics: outside });
+  assert.equal(res.statusCode, 422);
+  assert.equal((await as("student", "GET", "/api/schedule")).json().entries.length, before);
+});

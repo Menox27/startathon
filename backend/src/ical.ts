@@ -48,6 +48,9 @@ function parseDate(value: string, params: Record<string, string>): { date?: Date
   if (!m) return { problem: `unreadable time "${value.slice(0, 20)}"` };
   const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 60) return { problem: `impossible time "${value}"` };
+  // Date.UTC silently turns e.g. 31 February into 3 March; such a date is not a real lesson date.
+  const calendarDate = new Date(Date.UTC(y, mo - 1, d));
+  if (calendarDate.getUTCMonth() !== mo - 1 || calendarDate.getUTCDate() !== d) return { problem: `impossible date "${value}"` };
   if (m[7] === "Z") return { date: new Date(Date.UTC(y, mo - 1, d, h, mi, s)) };
   const zone = params.TZID ?? HOME_ZONE;
   if (zone !== HOME_ZONE && zone !== "UTC") return { problem: `time zone ${zone} is not supported` };

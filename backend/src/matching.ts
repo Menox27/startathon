@@ -79,3 +79,8 @@ export function reasonText(p: ScoredPair, labels: { interest: (k: string) => str
 
 /** Age in whole years from a birth year. */
 export const ageFromBirthYear = (birthYear: number, now = new Date()) => now.getFullYear() - birthYear;
+/**
+ * Lowest age a birth year can mean. Only the year is stored, so the birthday is unknown:
+ * the year counts only after it is over. Use this for every eligibility check (18+, 16+).
+ */
+export const minAgeFromBirthYear = (birthYear: number, now = new Date()) => now.getFullYear() - birthYear - 1;

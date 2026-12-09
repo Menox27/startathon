@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { minAgeFromBirthYear } from "../matching.js";
 import { blockedIdsFor } from "../dm-rules.js";
 import { fail } from "../http.js";
 import { INTERESTS, LANGUAGE_CODES, LANGUAGE_LEVELS } from "../personas.js";
@@ -55,7 +56,7 @@ export async function userRoutes(app: FastifyInstance) {
     const { matchingOptIn } = z.object({ matchingOptIn: z.boolean() }).strict().parse(req.body);
     const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user.sub }, select: { role: true, birthYear: true, matchingOptIn: true, matchingConsentAt: true } });
     if (me.role !== "STUDENT") fail(403, "Only students can opt into matching");
-    const age = me.birthYear ? new Date().getFullYear() - me.birthYear : 0;
+    const age = me.birthYear ? minAgeFromBirthYear(me.birthYear) : 0;
     if (matchingOptIn && age < MATCHING_MIN_AGE) fail(400, `Matching is available from ${MATCHING_MIN_AGE} years of age.`);
     const matching = matchingOptIn;
     const user = await prisma.user.update({
@@ -71,7 +72,7 @@ export async function userRoutes(app: FastifyInstance) {
   /** Onboarding wizard: basics, interests, languages, consents. Stores birth year, never a date of birth. */
   app.post("/api/users/me/onboarding", async (req) => {
     const data = onboardingSchema.parse(req.body);
-    const age = new Date().getFullYear() - data.birthYear;
+    const age = minAgeFromBirthYear(data.birthYear);
     if (data.birthYear > new Date().getFullYear() || age < MIN_AGE) fail(400, `You must be at least ${MIN_AGE} years old.`);
     // Under 18 matching is forced off, whatever the client sends.
     const matching = age >= MATCHING_MIN_AGE && data.matchingOptIn;

@@ -32,6 +32,8 @@ export async function scheduleRoutes(app: FastifyInstance) {
     const now = new Date();
     const report = parseIcs(ics, now);
     if (!report.ok) return reply422(report);
+    // A file with no usable lessons (e.g. only lessons outside the date window) must not wipe the stored timetable.
+    if (report.events.length === 0) fail(422, "This calendar has no lessons in the supported date range. Your current timetable was kept.");
 
     const existing = await prisma.scheduleEntry.findMany({ where: { userId: req.user.sub }, select: { uid: true } });
     const known = new Set(existing.map((e) => e.uid));

@@ -1,5 +1,5 @@
 import { prisma, redis } from "./db.js";
-import { ageFromBirthYear } from "./matching.js";
+import { minAgeFromBirthYear } from "./matching.js";
 import { myProfessorStatus } from "./presence.js";
 
 /** Users who block or are blocked by `userId`, in either direction. */
@@ -26,7 +26,7 @@ export async function directMessageBlockReason(senderId: string, recipientId: st
 
   // Under 18: no direct messages at all (concept: DMs with strangers from 18). Unknown age counts as under 18.
   for (const u of [sender, recipient]) {
-    if (u.role === "STUDENT" && (u.birthYear == null || ageFromBirthYear(u.birthYear) < 18)) {
+    if (u.role === "STUDENT" && (u.birthYear == null || minAgeFromBirthYear(u.birthYear) < 18)) {
       return "Direct messages are available from 18 years of age.";
     }
   }

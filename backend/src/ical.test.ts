@@ -89,3 +89,10 @@ test("folded lines are joined before reading", () => {
   const ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:fold\r\nDTSTART:20261214T080000Z\r\nDTEND:20261214T090000Z\r\nSUMMARY:Very long\r\n  title\r\nEND:VEVENT\r\nEND:VCALENDAR";
   assert.equal(parseIcs(ics, NOW).events[0].title, "Very long title"); // one folding space is removed, the second belongs to the text
 });
+
+test("an impossible date such as 31 February is skipped, not moved to another day", () => {
+  const text = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:FEB-31\nDTSTART:20270231T100000\nDTEND:20270231T120000\nSUMMARY:Gibt es nicht\nEND:VEVENT\nEND:VCALENDAR";
+  const report = parseIcs(text, new Date(2026, 11, 9));
+  assert.equal(report.events.length, 0);
+  assert.equal(report.counts.skipped, 1);
+});

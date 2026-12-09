@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { INTERESTS } from "./personas.js";
-import { ageFromBirthYear, eventWeights, type MatchProfile, reasonText, scorePair } from "./matching.js";
+import { ageFromBirthYear, eventWeights, minAgeFromBirthYear, type MatchProfile, reasonText, scorePair } from "./matching.js";
 
 const LABELS = Object.fromEntries(INTERESTS.map((i) => [i, i.charAt(0) + i.slice(1).toLowerCase()]));
 const LANGUAGE_NAMES: Record<string, string> = { de: "German", en: "English", fr: "French", es: "Spanish", it: "Italian", pl: "Polish", tr: "Turkish", ru: "Russian", zh: "Chinese", ar: "Arabic" };
@@ -15,7 +15,7 @@ export async function computeMatchSuggestions(prisma: PrismaClient, now = new Da
     select: { id: true, fullName: true, birthYear: true, interests: true, languages: true },
   });
   // Under 18 never matches: the opt-in is already forced off there, this keeps the batch safe on its own.
-  const eligible = users.filter((u) => ageFromBirthYear(u.birthYear!, now) >= 18);
+  const eligible = users.filter((u) => minAgeFromBirthYear(u.birthYear!, now) >= 18);
   const ids = eligible.map((u) => u.id);
 
   // Non-sensitive, approved events only.
