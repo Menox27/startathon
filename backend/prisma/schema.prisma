@@ -178,6 +178,14 @@ model MatchSuggestion {
   @@unique([ownerId, otherId])
 }
 
+/** Tenant (university) branding. One row per deployment; without a row the built-in default theme applies. */
+model Tenant {
+  id        String   @id @default("default")
+  name      String
+  theme     Json
+  updatedAt DateTime @updatedAt
+}
+
 model Building {
   id          String  @id
   name        String

@@ -16,6 +16,7 @@ import { matchRoutes } from "./routes/matches.js";
 import { safetyRoutes } from "./routes/safety.js";
 import { scheduleRoutes } from "./routes/schedule.js";
 import { accountRoutes } from "./routes/account.js";
+import { themeRoutes } from "./routes/theme.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { userRoutes } from "./routes/users.js";
 import { setupSocket } from "./socket.js";
@@ -34,7 +35,7 @@ export async function buildApp() {
   await app.register(cors, {
     origin: origins,
     credentials: true,
-    methods: ["GET", "POST", "PATCH", "DELETE"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
   });
   await app.register(cookie);
   await app.register(jwt, { secret: env.JWT_SECRET, cookie: { cookieName: COOKIE_NAME, signed: false } });
@@ -54,6 +55,7 @@ export async function buildApp() {
   });
 
   app.get("/health", async () => ({ ok: true }));
+  await app.register(themeRoutes);
   await app.register(authRoutes);
   await app.register(async (secured) => {
     secured.addHook("onRequest", authenticate);
