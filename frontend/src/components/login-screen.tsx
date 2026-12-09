@@ -2,8 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, GraduationCap, Landmark, Presentation, ShieldCheck, Users } from "lucide-react";
-import { api, ROLE_LABEL, type Persona, type User } from "@/lib/api";
+import { useState } from "react";
+import { api, ApiError, ROLE_LABEL, type Persona, type User } from "@/lib/api";
+import { Button } from "./ui/button";
 import { Card } from "./ui/card";
+import { Input, Label } from "./ui/input";
 
 const MAIN = ["student", "prof", "council", "club", "office"];
 const ICON = { STUDENT: GraduationCap, PROFESSOR: Presentation, CLUB: Users, COUNCIL: Landmark, OFFICE: Building2 };
@@ -17,6 +20,11 @@ export function LoginScreen() {
   });
   const login = useMutation({
     mutationFn: (persona: string) => api<{ user: User }>("/api/auth/mock-sso", { method: "POST", body: { persona } }),
+    onSuccess: (d) => qc.setQueryData(["me"], d.user),
+  });
+  const [kNumber, setKNumber] = useState("");
+  const kLogin = useMutation({
+    mutationFn: (value: string) => api<{ user: User }>("/api/auth/k-number", { method: "POST", body: { kNumber: value } }),
     onSuccess: (d) => qc.setQueryData(["me"], d.user),
   });
 
@@ -69,6 +77,29 @@ export function LoginScreen() {
               );
             })}
           </div>
+
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (kNumber.trim()) kLogin.mutate(kNumber.trim());
+            }}
+          >
+            <Label>
+              Demo K-number <span className="font-normal text-muted-foreground">(e.g. k100901, a new student who goes through onboarding)</span>
+              <div className="flex gap-2">
+                <Input value={kNumber} onChange={(e) => setKNumber(e.target.value)} placeholder="k100901" autoComplete="off" />
+                <Button type="submit" variant="outline" disabled={kLogin.isPending || !kNumber.trim()}>
+                  Sign in
+                </Button>
+              </div>
+            </Label>
+            {kLogin.isError && (
+              <p className="text-sm text-destructive">
+                {kLogin.error instanceof ApiError ? kLogin.error.message : "Sign-in failed."}
+              </p>
+            )}
+          </form>
 
           {extra.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

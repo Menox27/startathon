@@ -7,8 +7,9 @@
     "build": "tsc",
     "start": "node dist/src/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/**/*.test.ts",
-    "demo:crowd": "tsx src/demo-crowd.ts"
+    "test": "tsx --test --test-concurrency=1 src/**/*.test.ts",
+    "demo:crowd": "tsx src/demo-crowd.ts",
+    "matching:batch": "tsx src/matching-run.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

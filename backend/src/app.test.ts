@@ -141,11 +141,11 @@ test("professors: named status per building, only for professors, cleared on opt
     (await as("student", { url: "/api/buildings" })).json().buildings.flatMap((b: { id: string; professors: { user: { id: string }; status: string }[] }) =>
       b.professors.filter((p) => p.user.id === users.prof.id).map((p) => `${b.id}:${p.status}`),
     );
-  assert.equal((await as("student", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "OPEN" } })).statusCode, 403);
-  assert.equal((await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "LOUD" } })).statusCode, 400);
-  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "MESSAGE" } });
+  assert.equal((await as("student", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "OPEN", visibility: "ALL", ttlMinutes: 60 } })).statusCode, 403);
+  assert.equal((await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "LOUD", visibility: "ALL", ttlMinutes: 60 } })).statusCode, 400);
+  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "MESSAGE", visibility: "ALL", ttlMinutes: 60 } });
   assert.deepEqual(await visible(), ["mensa:MESSAGE"]);
-  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "rundbau", status: "BUSY" } });
+  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "rundbau", status: "BUSY", visibility: "ALL", ttlMinutes: 60 } });
   assert.deepEqual(await visible(), ["rundbau:BUSY"]);
   await as("prof", { method: "DELETE", url: "/api/presence" });
   assert.deepEqual(await visible(), []);

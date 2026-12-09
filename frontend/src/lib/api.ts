@@ -3,7 +3,39 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000
 export type Role = "STUDENT" | "PROFESSOR" | "CLUB" | "COUNCIL" | "OFFICE";
 export type Faculty = "MECHANICAL" | "ELECTRICAL" | "COMPUTER_SCIENCE" | "BUSINESS";
 export type Interest = (typeof INTERESTS)[number];
-export type User = { id: string; uniId: string; fullName: string; role: Role; faculty: Faculty | null; interests: Interest[] };
+export type LanguageCode = (typeof LANGUAGE_CODES)[number];
+export type LanguageLevel = (typeof LANGUAGE_LEVELS)[number];
+export type UserLanguage = { code: LanguageCode; level: LanguageLevel };
+export type User = {
+  id: string;
+  uniId: string;
+  fullName: string;
+  role: Role;
+  faculty: Faculty | null;
+  interests: Interest[];
+  birthYear: number | null;
+  program: string | null;
+  languages: UserLanguage[];
+  matchingOptIn: boolean;
+  /** null until the onboarding wizard is completed */
+  onboardedAt: string | null;
+  /** professors only: who may message them */
+  dmPolicy: DmPolicy;
+};
+export type DmPolicy = "ALL" | "OPEN_ONLY" | "OFF";
+export const DM_POLICY_LABEL: Record<DmPolicy, string> = {
+  ALL: "Everyone who may message me",
+  OPEN_ONLY: "Only while I show green",
+  OFF: "Nobody (no direct messages)",
+};
+export type ReportReason = "HARASSMENT" | "SPAM" | "SEXUAL" | "THREAT" | "OTHER";
+export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
+  HARASSMENT: "Harassment",
+  SPAM: "Spam",
+  SEXUAL: "Sexual content",
+  THREAT: "Threat",
+  OTHER: "Something else",
+};
 export type PublicUser = { id: string; fullName: string; role: Role };
 export type Persona = { key: string; uniId: string; fullName: string; role: Role };
 export type EventStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -31,7 +63,7 @@ export type Building = {
   description: string | null;
   /** only people who share the viewer's faculty or an interest; no total head count */
   matches: Match[];
-  professors: { user: PublicUser; status: ProfStatus }[];
+  professors: { user: PublicUser; status: ProfStatus; locationNote: string | null; expiresAt: string }[];
 };
 /** red: do not disturb, yellow: write me, green: come sit with me */
 export type ProfStatus = "BUSY" | "MESSAGE" | "OPEN";
@@ -91,6 +123,22 @@ export const matchColorKey = (m: Pick<Match, "kind" | "key">) => (m.kind === "FA
 export const matchLabel = (m: Match) => (m.kind === "FACULTY" ? FACULTY_LABEL[m.key as Faculty] : INTEREST_LABEL[m.key as Interest]);
 
 export const INTERESTS = ["SPORTS", "MUSIC", "GAMING", "TECH", "STARTUPS", "LANGUAGES", "ART", "OUTDOORS", "CAREER", "SOCIAL"] as const;
+export const LANGUAGE_CODES = ["de", "en", "fr", "es", "it", "pl", "tr", "ru", "zh", "ar"] as const;
+export const LANGUAGE_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+export const LANGUAGE_LABEL: Record<LanguageCode, string> = {
+  de: "German",
+  en: "English",
+  fr: "French",
+  es: "Spanish",
+  it: "Italian",
+  pl: "Polish",
+  tr: "Turkish",
+  ru: "Russian",
+  zh: "Chinese",
+  ar: "Arabic",
+};
+/** Age in whole years from a birth year, as the server computes it. */
+export const ageFromBirthYear = (birthYear: number) => new Date().getFullYear() - birthYear;
 export const INTEREST_LABEL: Record<Interest, string> = {
   SPORTS: "Sports",
   MUSIC: "Music",

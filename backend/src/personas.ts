@@ -14,7 +14,16 @@ export const PERSONAS = {
   student3: { uniId: "s100003", fullName: "Jonas Weber", role: "STUDENT", faculty: "COMPUTER_SCIENCE" },
   prof2: { uniId: "p400002", fullName: "Prof. Dr. Thomas Keller", role: "PROFESSOR", faculty: "ELECTRICAL" },
   prof3: { uniId: "p400003", fullName: "Prof. Dr. Miriam Yilmaz", role: "PROFESSOR", faculty: "COMPUTER_SCIENCE" },
+  // Fresh account for the onboarding demo: log in with its K-number and the wizard starts.
+  newStudent: { uniId: "k100901", fullName: "Tim Testfall", role: "STUDENT", faculty: "ELECTRICAL" },
 } as const satisfies Record<string, SsoProfile>;
+
+/** Personas that must go through onboarding on their first login. Seed-only accounts are already onboarded. */
+export const ONBOARDING_DEMO_KEY = "newStudent";
+
+/** Language codes (ISO 639-1) and CEFR levels offered in onboarding. Curated on purpose. */
+export const LANGUAGE_CODES = ["de", "en", "fr", "es", "it", "pl", "tr", "ru", "zh", "ar"] as const;
+export const LANGUAGE_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
 export type PersonaKey = keyof typeof PERSONAS;
 

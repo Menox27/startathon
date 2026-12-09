@@ -42,13 +42,12 @@ export const overlapsDay = (e: CampusEvent, day: string) =>
 export const sharesLocation = (role: Role) => role === "STUDENT" || role === "PROFESSOR";
 
 /**
- * The building the (simulated) device is in, or null outside every building. Students consent to anonymous
- * sharing when they sign in; professors choose (connectEnabled = "show me on the map").
+ * The building the (simulated) device is in, or null outside every building. Only students are located
+ * automatically (anonymous sharing, agreed at sign-in). Professors publish a status by hand instead.
  */
 export function useCurrentBuilding(role: Role) {
-  const { connectEnabled, simLocation } = useCampusStore();
-  const sharing = role === "STUDENT" || (role === "PROFESSOR" && connectEnabled);
-  return sharing ? locateBuilding(SIM_LOCATIONS[simLocation].gps) : null;
+  const { simLocation } = useCampusStore();
+  return role === "STUDENT" ? locateBuilding(SIM_LOCATIONS[simLocation].gps) : null;
 }
 
 export const useCourses = () =>
@@ -61,13 +60,9 @@ export const useRecommendations = () =>
     select: (d) => d.recommendations,
   });
 
-/**
- * Every 60 s while opted in: students send `{ buildingId }` (anonymous count), professors `{ buildingId, status }`
- * (shown by name). Never sends coordinates.
- */
+/** Every 60 s while a student is in a building: sends `{ buildingId }` only (anonymous count). Never coordinates. */
 export function usePresenceHeartbeat(role: Role) {
   const buildingId = useCurrentBuilding(role);
-  const status = useCampusStore((s) => s.profStatus);
   const qc = useQueryClient();
   const active = useRef(false);
 
@@ -81,13 +76,9 @@ export function usePresenceHeartbeat(role: Role) {
       return;
     }
     active.current = true;
-    const beat = () =>
-      (role === "PROFESSOR"
-        ? api("/api/presence/professor", { method: "POST", body: { buildingId, status } })
-        : api("/api/presence/heartbeat", { method: "POST", body: { buildingId } })
-      ).then(refresh, () => {});
+    const beat = () => api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, () => {});
     beat();
     const timer = setInterval(beat, 60_000);
     return () => clearInterval(timer);
-  }, [buildingId, status, role, qc]);
+  }, [buildingId, role, qc]);
 }

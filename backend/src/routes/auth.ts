@@ -1,6 +1,7 @@
-import type { FastifyInstance } from "fastify";
+import { randomUUID } from "node:crypto";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { authenticate, COOKIE_NAME } from "../auth.js";
+import { authenticate, COOKIE_NAME, revokeSession, SESSION_TTL_SECONDS, type SessionUser } from "../auth.js";
 import { prisma } from "../db.js";
 import { env } from "../env.js";
 import { fail } from "../http.js";
@@ -17,17 +18,30 @@ const cookieOptions = {
 
 const personaKeys = Object.keys(PERSONAS) as [PersonaKey, ...PersonaKey[]];
 
+/** Sets the session cookie for a mock-SSO profile and returns the user. */
+async function mockSignIn(reply: FastifyReply, profile: (typeof PERSONAS)[PersonaKey]) {
+  // The IdP is the source of truth: name, role and faculty are synced on every login and never editable in the app.
+  const user = await prisma.user.upsert({ where: { uniId: profile.uniId }, update: profile, create: profile });
+  const token = await reply.jwtSign({ sub: user.id, role: user.role, jti: randomUUID() }, { expiresIn: "8h" });
+  reply.setCookie(COOKIE_NAME, token, cookieOptions);
+  return { user };
+}
+
 export async function authRoutes(app: FastifyInstance) {
   /** Mock university SSO: the IdP asserts identity, we provision the account just in time. */
   app.post("/api/auth/mock-sso", async (req, reply) => {
     if (env.ENABLE_MOCK_SSO !== "true") fail(404, "Not found");
     const { persona } = z.object({ persona: z.enum(personaKeys) }).parse(req.body);
-    const profile = PERSONAS[persona];
-    // The IdP is the source of truth: name, role and faculty are synced on every login and never editable in the app.
-    const user = await prisma.user.upsert({ where: { uniId: profile.uniId }, update: profile, create: profile });
-    const token = await reply.jwtSign({ sub: user.id, role: user.role }, { expiresIn: "8h" });
-    reply.setCookie(COOKIE_NAME, token, cookieOptions);
-    return { user };
+    return mockSignIn(reply, PERSONAS[persona]);
+  });
+
+  /** Demo K-number login: looks the number up in the fictional demo accounts only. */
+  app.post("/api/auth/k-number", async (req, reply) => {
+    if (env.ENABLE_MOCK_SSO !== "true") fail(404, "Not found");
+    const { kNumber } = z.object({ kNumber: z.string().trim().min(3).max(20) }).parse(req.body);
+    const key = personaKeys.find((k) => PERSONAS[k].uniId.toLowerCase() === kNumber.toLowerCase());
+    if (!key) fail(404, "Unknown demo K-number");
+    return mockSignIn(reply, PERSONAS[key]);
   });
 
   app.get("/api/auth/me", { onRequest: authenticate }, async (req) => {
@@ -36,7 +50,14 @@ export async function authRoutes(app: FastifyInstance) {
     return { user };
   });
 
-  app.post("/api/auth/logout", async (_req, reply) => {
+  app.post("/api/auth/logout", async (req, reply) => {
+    // Revoke the session server-side: a copied cookie stops working at once, not at expiry.
+    try {
+      const session = await req.jwtVerify<SessionUser>();
+      if (session.jti) await revokeSession(session.jti);
+    } catch {
+      // no valid session cookie: nothing to revoke
+    }
     reply.clearCookie(COOKIE_NAME, cookieOptions);
     return { ok: true };
   });

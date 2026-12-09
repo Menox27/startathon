@@ -2,6 +2,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { fail } from "../http.js";
+import { directMessageBlockReason } from "../dm-rules.js";
+import { NEW_DM_LIMIT, withinLimit } from "../rate-limit.js";
+import { redis } from "../db.js";
 
 const name = z.string().trim().min(1).max(80);
 const category = z.enum(["STUDY", "LEISURE", "TRAINING", "CLUB", "CAREER"]).optional();
@@ -98,18 +101,20 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.code(201).send({ id: room.id });
     }
 
-    // DIRECT: only between verified students and professors (so students can reach a professor who is "open to messages").
-    const other = await prisma.user.findUnique({ where: { id: body.userId } });
-    const dm = (r?: string) => r === "STUDENT" || r === "PROFESSOR";
-    if (!other || !dm(role) || !dm(other.role)) fail(403, "Direct messages are only between students and professors");
-    if (other.id === me) fail(400, "Cannot message yourself");
-    const directKey = [me, other.id].sort().join(":");
+    // DIRECT: the rules (students and professors only, blocks, age 18, professor policy) live in dm-rules.
+    const reason = await directMessageBlockReason(me, body.userId);
+    if (reason) fail(reason === "You can't message yourself." ? 400 : 403, reason);
+    const directKey = [me, body.userId].sort().join(":");
+    const existing = await prisma.chatRoom.findUnique({ where: { directKey }, select: { id: true } });
+    if (!existing && !(await withinLimit(redis, `rl:dm:${me}`, NEW_DM_LIMIT.limit, NEW_DM_LIMIT.windowSeconds))) {
+      fail(429, "Too many new conversations. Please try again later.");
+    }
     const room = await prisma.chatRoom.upsert({
       where: { directKey },
       update: {},
-      create: { type: "DIRECT", directKey, members: { create: [{ userId: me }, { userId: other.id }] } },
+      create: { type: "DIRECT", directKey, members: { create: [{ userId: me }, { userId: body.userId }] } },
     });
-    notifyUsers([me, other.id]);
+    notifyUsers([me, body.userId]);
     return reply.code(201).send({ id: room.id });
   });
 

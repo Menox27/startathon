@@ -1,8 +1,9 @@
 import { type EventCategory, type Faculty, PrismaClient } from "@prisma/client";
 import { addDays, setHours, setMinutes, startOfDay } from "date-fns";
 import { redis } from "../src/db.js";
-import { BUILDINGS, PERSONAS } from "../src/personas.js";
+import { BUILDINGS, ONBOARDING_DEMO_KEY, PERSONAS } from "../src/personas.js";
 import { recordProfessor } from "../src/presence.js";
+import { computeMatchSuggestions } from "../src/matching-batch.js";
 
 const prisma = new PrismaClient();
 const today = startOfDay(new Date());
@@ -24,6 +25,13 @@ const CLUBS = {
   gaming: "Gaming Club",
   lang: "Language Café",
   music: "Music Collective",
+};
+
+// Demo students who opted into matching (adults only; under-18s can't opt in).
+const MATCHING_DEMO: Record<string, { birthYear: number; program: string; languages: { code: string; level: string }[]; matchingOptIn: boolean; matchingConsentAt: Date }> = {
+  student: { birthYear: 2004, program: "Mechanical Engineering B.Eng.", languages: [{ code: "de", level: "C1" }, { code: "en", level: "B2" }], matchingOptIn: true, matchingConsentAt: new Date() },
+  student2: { birthYear: 2003, program: "Electrical Engineering B.Eng.", languages: [{ code: "de", level: "B2" }, { code: "fr", level: "B1" }], matchingOptIn: true, matchingConsentAt: new Date() },
+  student3: { birthYear: 2005, program: "Computer Science B.Sc.", languages: [{ code: "en", level: "C1" }, { code: "de", level: "B2" }], matchingOptIn: true, matchingConsentAt: new Date() },
 };
 
 const INTERESTS_OF = {
@@ -115,8 +123,16 @@ async function main() {
 
   const upsert = (data: { uniId: string; fullName: string; role: "STUDENT" | "CLUB"; faculty?: Faculty | null }) =>
     prisma.user.upsert({ where: { uniId: data.uniId }, update: data, create: data });
+  // Seed personas count as onboarded, except the onboarding demo account, which starts fresh on every reseed.
+  const fresh = { birthYear: null, program: null, languages: [], matchingOptIn: false, matchingConsentAt: null, termsAcceptedAt: null, onboardedAt: null };
   const u = Object.fromEntries(
-    await Promise.all(Object.entries(PERSONAS).map(async ([key, p]) => [key, await prisma.user.upsert({ where: { uniId: p.uniId }, update: p, create: p })])),
+    await Promise.all(
+      Object.entries(PERSONAS).map(async ([key, p]) => {
+        const state = key === ONBOARDING_DEMO_KEY ? { ...fresh, interests: [] } : { onboardedAt: new Date(), termsAcceptedAt: new Date(), ...MATCHING_DEMO[key] };
+        const data = { ...p, ...state };
+        return [key, await prisma.user.upsert({ where: { uniId: p.uniId }, update: data, create: data })];
+      }),
+    ),
   );
   for (const [key, interests] of Object.entries(INTERESTS_OF)) await prisma.user.update({ where: { id: u[key].id }, data: { interests } });
   const crowd = await Promise.all(CROWD.map((fullName, i) => upsert({ uniId: `s1001${String(i).padStart(2, "0")}`, fullName, role: "STUDENT", faculty: "MECHANICAL" })));
@@ -185,10 +201,14 @@ async function main() {
   }
 
   // Demo: three professors visible on the map for 8 h (real ones expire 2 min after their last heartbeat).
-  const DEMO_TTL = 8 * 60 * 60;
-  await recordProfessor(redis, u.prof.id, "hauptgebaeude", "OPEN", DEMO_TTL);
-  await recordProfessor(redis, u.prof2.id, "elektrotechnik", "MESSAGE", DEMO_TTL);
-  await recordProfessor(redis, u.prof3.id, "campus3", "BUSY", DEMO_TTL);
+  // Demo statuses are published explicitly, like a professor would; they expire after 4 hours.
+  await recordProfessor(redis, u.prof.id, { buildingId: "hauptgebaeude", status: "OPEN", visibility: "ALL", locationNote: "Office 2.14" }, 240);
+  await recordProfessor(redis, u.prof2.id, { buildingId: "elektrotechnik", status: "MESSAGE", visibility: "ALL", locationNote: null }, 240);
+  await recordProfessor(redis, u.prof3.id, { buildingId: "campus3", status: "BUSY", visibility: "PROFESSORS", locationNote: null }, 240);
+
+  // Matching suggestions for the demo students (the nightly batch, run once so the demo has data).
+  const matching = await computeMatchSuggestions(prisma);
+  console.log(`Matching: ${matching.pairs} suggested pairs among ${matching.eligible} students.`);
 
   const courses = Object.values(COURSES).flat().length;
   console.log(`Seed done: ${BUILDINGS.length} buildings, ${EVENTS.length} events, ${courses} courses, ${Object.keys(groups).length} groups.`);

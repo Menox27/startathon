@@ -25,7 +25,10 @@ export async function buildingRoutes(app: FastifyInstance) {
     const profiles = new Map(
       (await prisma.user.findMany({ where: { id: { in: otherIds } }, select: { id: true, faculty: true, interests: true } })).map((p) => [p.id, p]),
     );
-    const profs = await visibleProfessors(redis);
+    // "PROFESSORS" visibility: only other professors see the status.
+    const profs = Object.fromEntries(
+      Object.entries(await visibleProfessors(redis)).filter(([, p]) => p.visibility === "ALL" || req.user.role === "PROFESSOR"),
+    );
     const users = await prisma.user.findMany({ where: { id: { in: Object.keys(profs) } }, select: { id: true, fullName: true, role: true } });
     const professors = users.map((user) => ({ user, ...profs[user.id] }));
     return {
@@ -36,7 +39,9 @@ export async function buildingRoutes(app: FastifyInstance) {
           present[b.id].flatMap((id) => profiles.get(id) ?? []),
           env.DEMO_CROWD === "true" ? (key, kind) => demoShare(b.id, key, kind) : undefined,
         ),
-        professors: professors.filter((p) => p.buildingId === b.id).map(({ user, status }) => ({ user, status })),
+        professors: professors
+          .filter((p) => p.buildingId === b.id)
+          .map(({ user, status, locationNote, expiresAt }) => ({ user, status, locationNote, expiresAt })),
       })),
     };
   });
