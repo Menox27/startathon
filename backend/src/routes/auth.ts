@@ -59,14 +59,16 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post("/api/auth/logout", async (req, reply) => {
     // Revoke the session server-side: a copied cookie stops working at once, not at expiry.
+    let session: SessionUser | undefined;
     try {
-      const session = await req.jwtVerify<SessionUser>();
-      if (session.jti) {
-        await revokeSession(session.jti);
-        app.io.in(`session:${session.jti}`).disconnectSockets(true);
-      }
+      session = await req.jwtVerify<SessionUser>();
     } catch {
-      // no valid session cookie: nothing to revoke
+      session = undefined; // no valid session cookie: nothing to revoke
+    }
+    // A failed revocation (e.g. Redis down) is an error, not a success: the cookie stays, so the student is not told they are signed out while the token still works.
+    if (session?.jti) {
+      await revokeSession(session.jti);
+      app.io.in(`session:${session.jti}`).disconnectSockets(true);
     }
     reply.clearCookie(COOKIE_NAME, cookieOptions);
     return { ok: true };
