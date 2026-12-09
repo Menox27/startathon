@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { endOfDay, parseISO, startOfDay } from "date-fns";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Building, type CampusEvent, type Course, type Recommendation, type Role, type User } from "./api";
 import { locateBuilding, SIM_LOCATIONS } from "./campus";
 import { useCampusStore } from "./store";
@@ -60,25 +60,55 @@ export const useRecommendations = () =>
     select: (d) => d.recommendations,
   });
 
-/** Every 60 s while a student is in a building: sends `{ buildingId }` only (anonymous count). Never coordinates. */
+/**
+ * A student's presence is shared only after an explicit check-in, which lasts two hours and is not extended by the
+ * heartbeat. Every 60 s the heartbeat sends `{ buildingId }` only. When the server reports the check-in expired,
+ * sharing stops and `expired` turns true until the student checks in again. Never coordinates.
+ */
 export function usePresenceHeartbeat(role: Role) {
   const buildingId = useCurrentBuilding(role);
   const qc = useQueryClient();
   const active = useRef(false);
+  const [expired, setExpired] = useState(false);
+  // bumping this re-runs the effect, which checks in again and restarts the heartbeat
+  const [attempt, setAttempt] = useState(0);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["buildings"] });
 
   useEffect(() => {
-    const refresh = () => qc.invalidateQueries({ queryKey: ["buildings"] });
     if (!buildingId) {
       if (active.current) {
         active.current = false;
         api("/api/presence", { method: "DELETE" }).then(refresh, () => {});
       }
+      setExpired(false);
       return;
     }
     active.current = true;
-    const beat = () => api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, () => {});
-    beat();
-    const timer = setInterval(beat, 60_000);
-    return () => clearInterval(timer);
-  }, [buildingId, role, qc]);
+    setExpired(false);
+    // The check-in is async: a cleanup that runs before it answers must stop the timer it would start.
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    const beat = () =>
+      api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, (e: unknown) => {
+        if (e instanceof ApiError && e.status === 409) {
+          stop();
+          setExpired(true);
+          refresh();
+        }
+      });
+    // a fresh building means a fresh check-in; the heartbeat then keeps it alive for the rest of the two hours
+    api("/api/presence/checkin", { method: "POST", body: { buildingId } }).then(() => {
+      if (cancelled) return;
+      refresh();
+      timer = setInterval(beat, 60_000);
+    }, () => {});
+    return stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildingId, role, qc, attempt]);
+
+  return { expired, checkIn: () => setAttempt((n) => n + 1) };
 }

@@ -25,9 +25,11 @@ before(async () => {
 });
 after(() => app.close());
 
-test("k-anonymity threshold", () => {
-  assert.equal(anonymize(2), null);
-  assert.equal(anonymize(3), 3);
+test("k-anonymity threshold 5, shown rounded to steps of 5", () => {
+  assert.equal(anonymize(4), null);
+  assert.equal(anonymize(5), 5);
+  assert.equal(anonymize(7), 5);
+  assert.equal(anonymize(8), 10);
 });
 
 test("protected routes require a session", async () => {
@@ -105,22 +107,21 @@ test("public channels: only CLUB/OFFICE create, anyone joins; DMs only between s
   assert.equal(dm1.json().id, dm2.json().id);
 });
 
-test("presence: building id only; viewers see only same-faculty / same-interest counts, from 3 people", async () => {
+test("presence: building id only; viewers see only same-faculty / same-interest counts, from 5 people", async () => {
   await redis.del("presence:building:maschinenbau");
   assert.equal((await as("student", { method: "POST", url: "/api/presence/heartbeat", payload: { buildingId: "maschinenbau", lat: 1, lng: 2 } })).statusCode, 400);
   const matches = async (persona: string) =>
     (await as(persona, { url: "/api/buildings" })).json().buildings.find((b: { id: string }) => b.id === "maschinenbau").matches as { kind: string; key: string; count: number }[];
-  // three mechanical-engineering students who all like MUSIC (seed-only accounts, so heartbeats go straight to redis)
-  const crowd = await prisma.user.findMany({ where: { uniId: { startsWith: "s1001" } }, take: 3, orderBy: { uniId: "asc" } });
-  await prisma.user.updateMany({ where: { id: { in: crowd.map((c) => c.id) } }, data: { interests: ["MUSIC"] } });
+  // five mechanical-engineering students who all like MUSIC (seed-only accounts, so heartbeats go straight to redis)
+  const crowd = await prisma.user.findMany({ where: { uniId: { startsWith: "s1001" } }, take: 5, orderBy: { uniId: "asc" } });
+  await prisma.user.updateMany({ where: { id: { in: crowd.map((c) => c.id) } }, data: { interests: ["MUSIC"], faculty: "MECHANICAL" } });
   await as("student3", { method: "PATCH", url: "/api/users/me/interests", payload: { interests: ["MUSIC"] } });
-  await recordHeartbeat(redis, crowd[0].id, "maschinenbau");
-  await recordHeartbeat(redis, crowd[1].id, "maschinenbau");
-  assert.deepEqual(await matches("student"), []); // only 2 so far
-  await recordHeartbeat(redis, crowd[2].id, "maschinenbau");
-  assert.deepEqual(await matches("student"), [{ kind: "FACULTY", key: "MECHANICAL", count: 3 }]); // Max: same faculty, no MUSIC
-  assert.deepEqual(await matches("student3"), [{ kind: "INTEREST", key: "MUSIC", count: 3 }]); // Jonas: CS, likes MUSIC
-  await clearPresence(redis, crowd[2].id);
+  for (const c of crowd.slice(0, 4)) await recordHeartbeat(redis, c.id, "maschinenbau");
+  assert.deepEqual(await matches("student"), []); // only 4 so far
+  await recordHeartbeat(redis, crowd[4].id, "maschinenbau");
+  assert.deepEqual(await matches("student"), [{ kind: "FACULTY", key: "MECHANICAL", count: 5, simulated: false }]); // Max: same faculty, no MUSIC
+  assert.deepEqual(await matches("student3"), [{ kind: "INTEREST", key: "MUSIC", count: 5, simulated: false }]); // Jonas: CS, likes MUSIC
+  await clearPresence(redis, crowd[4].id);
   assert.deepEqual(await matches("student"), []);
 });
 

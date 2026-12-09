@@ -90,11 +90,12 @@ export function ConnectPanel({ user }: { user: User }) {
 export function MatchChip({ match: m }: { match: Match }) {
   const matchColor = useMatchColor();
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 py-0.5 pr-2 pl-0.5 text-xs ring-1 ring-border" title={`${m.count} people: ${matchLabel(m)}`}>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 py-0.5 pr-2 pl-0.5 text-xs ring-1 ring-border" title={`about ${m.count} people: ${matchLabel(m)}${m.simulated ? " (simulated)" : ""}`}>
       <span className="flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white tabular-nums" style={{ background: matchColor(m) }}>
         {m.count}
       </span>
       {matchLabel(m)}
+      {m.simulated && <span className="text-[10px] text-muted-foreground">simulated</span>}
     </span>
   );
 }

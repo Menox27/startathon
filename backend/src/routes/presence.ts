@@ -3,8 +3,10 @@ import { z } from "zod";
 import { prisma, redis } from "../db.js";
 import { fail } from "../http.js";
 import {
+  clearCheckin,
   clearPresence,
   clearProfessor,
+  hasCheckin,
   myProfessorStatus,
   PROF_STATUSES,
   PROF_TTL_MAX,
@@ -12,6 +14,7 @@ import {
   PROF_VISIBILITY,
   recordHeartbeat,
   recordProfessor,
+  startCheckin,
 } from "../presence.js";
 
 // .strict(): reject any payload that carries more than the building id (e.g. coordinates).
@@ -39,10 +42,25 @@ const professorBody = z
   .strict();
 
 export async function presenceRoutes(app: FastifyInstance) {
+  /** Explicit check-in: shows the student in a building for up to two hours. This is the only way to start sharing. */
+  app.post("/api/presence/checkin", async (req) => {
+    if (req.user.role !== "STUDENT") fail(403, "Only students share presence");
+    const { buildingId } = heartbeatBody.parse(req.body);
+    if (!(await prisma.building.findUnique({ where: { id: buildingId } }))) fail(400, "Unknown building");
+    const expiresAt = await startCheckin(redis, req.user.sub);
+    await recordHeartbeat(redis, req.user.sub, buildingId);
+    return { ok: true, expiresAt };
+  });
+
+  /** Keeps the presence fresh while a check-in is running. After it expires, the client must check in again. */
   app.post("/api/presence/heartbeat", async (req) => {
     if (req.user.role !== "STUDENT") fail(403, "Only students share presence");
     const { buildingId } = heartbeatBody.parse(req.body);
     if (!(await prisma.building.findUnique({ where: { id: buildingId } }))) fail(400, "Unknown building");
+    if (!(await hasCheckin(redis, req.user.sub))) {
+      await clearPresence(redis, req.user.sub);
+      fail(409, "Your check-in has expired. Check in again to be shown on the map.");
+    }
     await recordHeartbeat(redis, req.user.sub, buildingId);
     return { ok: true };
   });
@@ -64,6 +82,7 @@ export async function presenceRoutes(app: FastifyInstance) {
 
   /** Opt-out: removes the user from presence immediately instead of waiting for the TTL. */
   app.delete("/api/presence", async (req) => {
+    await clearCheckin(redis, req.user.sub);
     await clearPresence(redis, req.user.sub);
     await clearProfessor(redis, req.user.sub);
     return { ok: true };

@@ -1,13 +1,33 @@
 import type { Redis } from "ioredis";
 
 export const PRESENCE_TTL_SECONDS = 120;
-export const K_ANONYMITY = 3;
+/** A check-in shows you on the map for at most this long. Heartbeats do not extend it; the student must check in again. */
+export const CHECKIN_TTL_SECONDS = 2 * 60 * 60;
+/** Counts below this are never exposed (k-anonymity). */
+export const K_ANONYMITY = 5;
+/** Shown counts are rounded to steps of this size, so exact head counts can't be read off the map. */
+export const COUNT_STEP = 5;
 
 const buildingKey = (buildingId: string) => `presence:building:${buildingId}`;
 const userKey = (userId: string) => `presence:user:${userId}`;
+const checkinKey = (userId: string) => `presence:checkin:${userId}`;
 
-/** Counts below the k-anonymity threshold are never exposed. */
-export const anonymize = (count: number) => (count >= K_ANONYMITY ? count : null);
+/** Below the threshold: null (hidden). Otherwise the count rounded to the nearest step. */
+export const anonymize = (count: number) => (count >= K_ANONYMITY ? Math.round(count / COUNT_STEP) * COUNT_STEP : null);
+
+/** Starts a check-in. The key expires on its own after CHECKIN_TTL_SECONDS. */
+export async function startCheckin(redis: Redis, userId: string) {
+  await redis.set(checkinKey(userId), "1", "EX", CHECKIN_TTL_SECONDS);
+  return new Date(Date.now() + CHECKIN_TTL_SECONDS * 1000).toISOString();
+}
+
+export async function hasCheckin(redis: Redis, userId: string) {
+  return (await redis.exists(checkinKey(userId))) === 1;
+}
+
+export async function clearCheckin(redis: Redis, userId: string) {
+  await redis.del(checkinKey(userId));
+}
 
 /** Records that a user is in a building. Only the building id is stored, never coordinates. */
 export async function recordHeartbeat(redis: Redis, userId: string, buildingId: string) {

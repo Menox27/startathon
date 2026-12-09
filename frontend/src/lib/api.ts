@@ -128,7 +128,8 @@ export const CATEGORY: Record<EventCategory, { label: string; color: string; tex
   CAREER: { label: "Career", color: "#8E4EC6", text: "#7238A8" },
 };
 
-export type Match = { kind: "FACULTY" | "INTEREST"; key: string; count: number };
+/** count is already rounded (steps of 5, hidden below 5). simulated is true for demo crowd numbers. */
+export type Match = { kind: "FACULTY" | "INTEREST"; key: string; count: number; simulated?: boolean };
 /** Colours for the map bubbles. All dark enough for white numbers. */
 export const MATCH_PALETTE = ["#2B63D9", "#DC2626", "#DB2777", "#7C3AED", "#0F766E", "#EA580C", "#0891B2", "#C026D3", "#16A34A", "#A16207", "#475569"];
 /** Defaults: your studies blue (like study events), every hobby its own colour so they can be told apart on the map. */

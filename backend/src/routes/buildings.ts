@@ -34,11 +34,12 @@ export async function buildingRoutes(app: FastifyInstance) {
     return {
       buildings: buildings.map((b) => ({
         ...b,
+        // Demo mode adds simulated people; every such count is labelled, so nobody takes it for real data.
         matches: matchesFor(
           viewer,
           present[b.id].flatMap((id) => profiles.get(id) ?? []),
           env.DEMO_CROWD === "true" ? (key, kind) => demoShare(b.id, key, kind) : undefined,
-        ),
+        ).map((m) => ({ ...m, simulated: env.DEMO_CROWD === "true" })),
         professors: professors
           .filter((p) => p.buildingId === b.id)
           .map(({ user, status, locationNote, expiresAt }) => ({ user, status, locationNote, expiresAt })),

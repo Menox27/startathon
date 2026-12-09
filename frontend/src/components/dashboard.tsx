@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { Button } from "./ui/button";
 import type { User } from "@/lib/api";
 import { usePresenceHeartbeat } from "@/lib/queries";
 import { getSocket } from "@/lib/socket";
@@ -13,7 +14,7 @@ import { EventDialog } from "./event-dialog";
 import { Header } from "./header";
 
 export function Dashboard({ user }: { user: User }) {
-  usePresenceHeartbeat(user.role);
+  const presence = usePresenceHeartbeat(user.role);
 
   useEffect(() => {
     const socket = getSocket();
@@ -26,6 +27,14 @@ export function Dashboard({ user }: { user: User }) {
   return (
     <div className="min-h-dvh">
       <Header user={user} />
+      {presence.expired && (
+        <div role="status" className="mx-auto mb-3 flex max-w-[1480px] flex-wrap items-center gap-3 px-4 text-sm lg:px-6">
+          <span>Your check-in has expired, so you are no longer shown on the map.</span>
+          <Button size="sm" variant="outline" onClick={() => presence.checkIn()}>
+            Check in again
+          </Button>
+        </div>
+      )}
       <main className="mx-auto grid max-w-[1480px] gap-5 px-4 pb-8 lg:grid-cols-12 lg:px-6">
         <section aria-label="Schedule and recommendations" className="h-[720px] lg:col-span-4 lg:h-[640px]">
           <CalendarPanel user={user} />

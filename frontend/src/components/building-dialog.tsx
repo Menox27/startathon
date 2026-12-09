@@ -101,7 +101,7 @@ function BuildingSheet({ shape, user }: { shape: BuildingShape; user: User }) {
 
         <p className="flex items-center gap-2 text-sm">
           <Users className="h-4 w-4 text-success" />
-          {building?.matches.length ? "Here right now, like you:" : "Nobody here shares your faculty or interests right now (or fewer than 3)."}
+          {building?.matches.length ? "Here right now, like you:" : "Nobody here shares your faculty or interests right now (counts appear from 5 people)."}
         </p>
         <p className="-mt-4 flex flex-wrap gap-1.5">
           {building?.matches.map((m) => <MatchChip key={m.key} match={m} />)}
