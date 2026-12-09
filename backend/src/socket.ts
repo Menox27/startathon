@@ -46,10 +46,10 @@ export function setupSocket(app: FastifyInstance, io: Server) {
       const parsed = sendBody.safeParse(payload);
       if (!parsed.success) return ack?.({ ok: false, error: "Invalid message" });
       const { roomId, body } = parsed.data;
-      // Membership, blocks, age, professor policy and rate limits are all checked in sendMessage, never trusted from the client.
+      // Join before sending: the sender must receive their own message:new. Only a verified member joins.
+      if (await isMember(roomId, userId)) socket.join(`room:${roomId}`);
+      // Blocks, age, professor policy and rate limits are all checked in sendMessage, never trusted from the client.
       const result = await sendMessage(io, roomId, userId, body);
-      // Only a verified member is let into the room's broadcast (the sender may not have joined yet, e.g. after an invite).
-      if (result.ok) socket.join(`room:${roomId}`);
       ack?.(result.ok ? { ok: true } : { ok: false, error: result.error });
     });
   });

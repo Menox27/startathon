@@ -111,7 +111,6 @@ const COURSES: Record<Faculty, CourseSeed[]> = {
 
 async function main() {
   // Idempotent: wipe in dependency order, then recreate.
-  await prisma.deletedIdentity.deleteMany();
   await prisma.message.deleteMany();
   await prisma.chatMember.deleteMany();
   await prisma.eventAttendee.deleteMany();
