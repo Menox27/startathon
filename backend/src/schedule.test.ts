@@ -110,3 +110,24 @@ test("a calendar with no lessons in the supported range is refused and keeps the
   assert.equal(res.statusCode, 422);
   assert.equal((await as("student", "GET", "/api/schedule")).json().entries.length, before);
 });
+
+test("a skipped lesson that is still in the calendar is kept; only a lesson gone from the file is removed", async () => {
+  await as("student", "POST", "/api/schedule/import", { ics: ics(three) });
+  // T-1 usable; T-2 recurring (skipped by the parser, but still in the file); T-3 is gone from the file.
+  const mixed = [
+    "BEGIN:VCALENDAR", "VERSION:2.0",
+    "BEGIN:VEVENT", "UID:T-1", `DTSTART:${stampAt(2)}`, `DTEND:${stampAt(2, 1)}`, "SUMMARY:Mathe", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:T-2", `DTSTART:${stampAt(3)}`, `DTEND:${stampAt(3, 1)}`, "RRULE:FREQ=WEEKLY", "SUMMARY:Labor", "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\n");
+  const res = await as("student", "POST", "/api/schedule/import", { ics: mixed });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().report.counts.removed, 1);
+  const uids = (await prisma.scheduleEntry.findMany({ where: { userId: ids.student }, select: { uid: true } })).map((e) => e.uid).sort();
+  assert.deepEqual(uids, ["T-1", "T-2"]);
+});
+
+/** Timestamp `day` days from now, optionally `hours` later, in iCalendar UTC form. */
+function stampAt(day: number, hours = 0) {
+  return addHours(addDays(new Date(), day), hours).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+}

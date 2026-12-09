@@ -114,3 +114,11 @@ END:VCALENDAR`;
   assert.equal(report.events.length, 2);
   assert.notEqual(report.events[0].uid, report.events[1].uid);
 });
+
+test("a skipped lesson (recurring rule) is still reported as present, so it is not treated as removed", () => {
+  const text = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:RR-1\nDTSTART:20270105T100000\nDTEND:20270105T120000\nRRULE:FREQ=WEEKLY\nSUMMARY:Wiederkehrend\nEND:VEVENT\nBEGIN:VEVENT\nUID:OK-1\nDTSTART:20270106T100000\nDTEND:20270106T120000\nSUMMARY:Einmal\nEND:VEVENT\nEND:VCALENDAR";
+  const report = parseIcs(text, new Date(2026, 11, 9));
+  assert.equal(report.events.length, 1);
+  assert.ok(report.presentUids.includes("RR-1"), "the recurring lesson is still in the file");
+  assert.ok(report.presentUids.includes("OK-1"));
+});

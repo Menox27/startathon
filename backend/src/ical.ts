@@ -20,9 +20,14 @@ export type IcsReport = {
   warnings: string[];
   events: ParsedEvent[];
   counts: { seen: number; usable: number; outsideWindow: number; skipped: number };
+  /** Storage keys of every lesson still in the file (usable, skipped or outside the window; not cancelled). */
+  presentUids: string[];
 };
 
 const clean = (s: string, max: number) => s.replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** The key a lesson is stored under. Long UIDs are hashed, not cut: cutting could merge two different lessons. */
+export const storageUid = (uid: string) => (uid.length > 200 ? "sha256:" + createHash("sha256").update(uid).digest("hex") : clean(uid, 200));
 const unescapeText = (s: string) => s.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1");
 
 /** Offset in ms of a zone at a given instant (zone time minus UTC). */
@@ -70,7 +75,7 @@ function splitLine(line: string) {
 }
 
 export function parseIcs(text: string, now = new Date()): IcsReport {
-  const report: IcsReport = { ok: false, errors: [], warnings: [], events: [], counts: { seen: 0, usable: 0, outsideWindow: 0, skipped: 0 } };
+  const report: IcsReport = { ok: false, errors: [], warnings: [], events: [], counts: { seen: 0, usable: 0, outsideWindow: 0, skipped: 0 }, presentUids: [] };
   if (text.length > MAX_ICS_CHARS) {
     report.errors.push("The file is too large.");
     return report;
@@ -113,6 +118,9 @@ export function parseIcs(text: string, now = new Date()): IcsReport {
       cancelled++;
       continue;
     }
+    // Present in the file, even if skipped below: a skipped lesson must not be treated as removed.
+    const presentUid = get("UID")?.value.trim();
+    if (presentUid) report.presentUids.push(storageUid(presentUid));
     if (get("RRULE")) {
       rrule++;
       report.counts.skipped++;
@@ -148,7 +156,7 @@ export function parseIcs(text: string, now = new Date()): IcsReport {
     }
     report.events.push({
       // Long UIDs are hashed, not cut: cutting could merge two different lessons into one row.
-      uid: uid.length > 200 ? "sha256:" + createHash("sha256").update(uid).digest("hex") : clean(uid, 200),
+      uid: storageUid(uid),
       title: clean(unescapeText(get("SUMMARY")?.value ?? "Untitled"), 200) || "Untitled",
       location: clean(unescapeText(get("LOCATION")?.value ?? ""), 200) || null,
       start: start.date,

@@ -37,11 +37,12 @@ export async function scheduleRoutes(app: FastifyInstance) {
 
     const existing = await prisma.scheduleEntry.findMany({ where: { userId: req.user.sub }, select: { uid: true } });
     const known = new Set(existing.map((e) => e.uid));
-    const incoming = new Set(report.events.map((e) => e.uid));
+    // Only lessons that are no longer in the file are removed; skipped ones stay (they are still in the calendar).
+    const present = new Set(report.presentUids);
     const created = report.events.filter((e) => !known.has(e.uid)).length;
     const updated = report.events.length - created;
-    const removed = existing.filter((e) => !incoming.has(e.uid)).length;
-    const summary = { ...report, counts: { ...report.counts, created, updated, removed } };
+    const removed = existing.filter((e) => !present.has(e.uid)).length;
+    const summary = { ...report, presentUids: undefined, counts: { ...report.counts, created, updated, removed } };
     if (dryRun) return { dryRun: true, report: summary };
 
     await prisma.$transaction([
@@ -52,7 +53,7 @@ export async function scheduleRoutes(app: FastifyInstance) {
           update: { title: e.title, location: e.location, start: e.start, end: e.end },
         }),
       ),
-      prisma.scheduleEntry.deleteMany({ where: { userId: req.user.sub, uid: { notIn: [...incoming] } } }),
+      prisma.scheduleEntry.deleteMany({ where: { userId: req.user.sub, uid: { notIn: [...present] } } }),
     ]);
     return { dryRun: false, report: summary };
   });
