@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { authenticate, COOKIE_NAME, revokeSession, SESSION_TTL_SECONDS, type SessionUser } from "../auth.js";
@@ -18,8 +18,15 @@ const cookieOptions = {
 
 const personaKeys = Object.keys(PERSONAS) as [PersonaKey, ...PersonaKey[]];
 
+/** Keyed hash of a university ID: the deleted-identity list cannot be read back to IDs without the server secret. */
+export const identityHash = (uniId: string) => createHmac("sha256", env.JWT_SECRET).update(uniId.toLowerCase()).digest("hex");
+
 /** Sets the session cookie for a mock-SSO profile and returns the user. */
 async function mockSignIn(reply: FastifyReply, profile: (typeof PERSONAS)[PersonaKey]) {
+  // A deleted person may not get a fresh account under the same university ID.
+  if (await prisma.deletedIdentity.findUnique({ where: { idHash: identityHash(profile.uniId) } })) {
+    fail(403, "This account was deleted and can't be used again.");
+  }
   // The IdP is the source of truth: name, role and faculty are synced on every login and never editable in the app.
   const user = await prisma.user.upsert({ where: { uniId: profile.uniId }, update: profile, create: profile });
   const token = await reply.jwtSign({ sub: user.id, role: user.role, jti: randomUUID() }, { expiresIn: "8h" });

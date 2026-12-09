@@ -7,6 +7,7 @@ import { COOKIE_NAME } from "./auth.js";
 import { prisma, redis } from "./db.js";
 import { env } from "./env.js";
 import { DELETED_NAME } from "./routes/account.js";
+import { identityHash } from "./routes/auth.js";
 
 env.DEMO_CROWD = "false";
 const app = await buildApp();
@@ -112,4 +113,18 @@ test("deleting also ends the person's other sessions, not only the one used", as
   assert.equal(res.statusCode, 200);
   const other = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: `${COOKIE_NAME}=${otherToken}` } });
   assert.equal(other.statusCode, 401, "the other device must be signed out too");
+});
+
+test("a deleted university ID is remembered and cannot sign in again for a fresh account", async () => {
+  await makeStudent();
+  const oldUniId = uniId;
+  assert.equal((await as("DELETE", "/api/users/me", { confirm: "DELETE" })).statusCode, 200);
+  assert.ok(await prisma.deletedIdentity.findUnique({ where: { idHash: identityHash(oldUniId) } }), "the deleted ID is recorded as hash");
+  assert.equal(await prisma.user.count({ where: { uniId: oldUniId } }), 0);
+  // The sign-in path check, with a demo persona whose ID is recorded as deleted.
+  const personaUniId = (await prisma.user.findFirstOrThrow({ where: { uniId: "k100901" } }).catch(() => null))?.uniId ?? "k100901";
+  await prisma.deletedIdentity.upsert({ where: { idHash: identityHash(personaUniId) }, update: {}, create: { idHash: identityHash(personaUniId) } });
+  const res = await app.inject({ method: "POST", url: "/api/auth/k-number", payload: { kNumber: personaUniId } });
+  assert.equal(res.statusCode, 403);
+  await prisma.deletedIdentity.delete({ where: { idHash: identityHash(personaUniId) } });
 });

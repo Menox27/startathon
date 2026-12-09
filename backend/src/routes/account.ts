@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { endAllSessions } from "../auth.js";
+import { identityHash } from "./auth.js";
 import { prisma, redis } from "../db.js";
 import { fail } from "../http.js";
 import { clearCheckin, clearPresence, clearProfessor } from "../presence.js";
@@ -23,7 +24,9 @@ export async function accountRoutes(app: FastifyInstance) {
     await endAllSessions(me);
     app.io.in(`user:${me}`).disconnectSockets(true);
 
+    const current = await prisma.user.findUniqueOrThrow({ where: { id: me }, select: { uniId: true } });
     await prisma.$transaction([
+      prisma.deletedIdentity.upsert({ where: { idHash: identityHash(current.uniId) }, update: {}, create: { idHash: identityHash(current.uniId) } }),
       prisma.message.deleteMany({ where: { senderId: me } }),
       prisma.chatMember.deleteMany({ where: { userId: me } }),
       prisma.block.deleteMany({ where: { OR: [{ blockerId: me }, { blockedId: me }] } }),

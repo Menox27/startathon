@@ -327,3 +327,9 @@ model Message {
 
   @@index([roomId, createdAt])
 }
+
+/** Deleted university IDs, HMAC-hashed: a deleted person cannot sign in again and get a fresh account. */
+model DeletedIdentity {
+  idHash    String   @id
+  deletedAt DateTime @default(now())
+}
