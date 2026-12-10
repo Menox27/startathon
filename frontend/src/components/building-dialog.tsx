@@ -67,7 +67,7 @@ function BuildingSheet({ shape, user }: { shape: BuildingShape; user: User }) {
             <p className="text-sm text-muted-foreground">No professor is sharing their location here right now.</p>
           ) : (
             <ul className="space-y-2">
-              {professors.map(({ user: p, status }) => {
+              {professors.map(({ user: p, status, locationNote }) => {
                 const s = PROF_STATUS[status];
                 return (
                   <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-white/60 p-2.5 ring-1 ring-border">
@@ -80,6 +80,7 @@ function BuildingSheet({ shape, user }: { shape: BuildingShape; user: User }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{p.fullName}</span>
+                      {locationNote && <span className="block truncate text-xs text-muted-foreground">{locationNote}</span>}
                       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="h-2 w-2 rounded-full" style={{ background: s.color }} aria-hidden />
                         {s.label}
@@ -100,7 +101,7 @@ function BuildingSheet({ shape, user }: { shape: BuildingShape; user: User }) {
 
         <p className="flex items-center gap-2 text-sm">
           <Users className="h-4 w-4 text-success" />
-          {building?.matches.length ? "Here right now, like you:" : "Nobody here shares your faculty or interests right now (or fewer than 3)."}
+          {building?.matches.length ? "Here right now, like you:" : "Nobody here shares your faculty or interests right now (counts appear from 5 people)."}
         </p>
         <p className="-mt-4 flex flex-wrap gap-1.5">
           {building?.matches.map((m) => <MatchChip key={m.key} match={m} />)}

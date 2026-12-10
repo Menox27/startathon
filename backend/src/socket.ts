@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import type { Server } from "socket.io";
 import { z } from "zod";
-import { COOKIE_NAME, type SessionUser } from "./auth.js";
+import { COOKIE_NAME, isSessionEnded, type SessionUser } from "./auth.js";
 import { prisma } from "./db.js";
+import { sendMessage } from "./messages.js";
 
 const isMember = async (roomId: string, userId: string) =>
   (await prisma.chatMember.count({ where: { roomId, userId } })) > 0;
@@ -12,10 +13,12 @@ type Ack = (res: { ok: boolean; error?: string }) => void;
 
 export function setupSocket(app: FastifyInstance, io: Server) {
   // Handshake auth: same HttpOnly JWT cookie as the REST API.
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = app.parseCookie(socket.handshake.headers.cookie ?? "")[COOKIE_NAME];
-      socket.data.user = app.jwt.verify<SessionUser>(token ?? "");
+      const user = app.jwt.verify<SessionUser>(token ?? "");
+      if (await isSessionEnded(user)) throw new Error("revoked");
+      socket.data.user = user;
       next();
     } catch {
       next(new Error("unauthorized"));
@@ -25,6 +28,8 @@ export function setupSocket(app: FastifyInstance, io: Server) {
   io.on("connection", async (socket) => {
     const userId = (socket.data.user as SessionUser).sub;
     socket.join(`user:${userId}`);
+    // Lets logout and account deletion disconnect this exact connection right away.
+    socket.join(`session:${(socket.data.user as SessionUser).jti}`);
     const memberships = await prisma.chatMember.findMany({ where: { userId }, select: { roomId: true } });
     socket.join(memberships.map((m) => `room:${m.roomId}`));
 
@@ -41,15 +46,11 @@ export function setupSocket(app: FastifyInstance, io: Server) {
       const parsed = sendBody.safeParse(payload);
       if (!parsed.success) return ack?.({ ok: false, error: "Invalid message" });
       const { roomId, body } = parsed.data;
-      // Membership is re-checked on every message, never trusted from the client.
-      if (!(await isMember(roomId, userId))) return ack?.({ ok: false, error: "Chat not found" });
-      socket.join(`room:${roomId}`); // sender may not have joined yet (e.g. right after an invite)
-      const message = await prisma.message.create({
-        data: { roomId, senderId: userId, body },
-        include: { sender: { select: { id: true, fullName: true, role: true } } },
-      });
-      io.to(`room:${roomId}`).emit("message:new", message);
-      ack?.({ ok: true });
+      // Join before sending: the sender must receive their own message:new. Only a verified member joins.
+      if (await isMember(roomId, userId)) socket.join(`room:${roomId}`);
+      // Blocks, age, professor policy and rate limits are all checked in sendMessage, never trusted from the client.
+      const result = await sendMessage(io, roomId, userId, body);
+      ack?.(result.ok ? { ok: true } : { ok: false, error: result.error });
     });
   });
 }

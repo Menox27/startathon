@@ -38,6 +38,49 @@ enum EventStatus {
   REJECTED
 }
 
+/// Who may start a direct message with a professor. OPEN_ONLY = only while the status is green ("come sit with me").
+enum DmPolicy {
+  ALL
+  OPEN_ONLY
+  OFF
+}
+
+enum ReportReason {
+  HARASSMENT
+  SPAM
+  SEXUAL
+  THREAT
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  CLOSED
+}
+
+/// Why the office rejected an event. The creator sees this (statement of reasons, DSA Art. 17).
+enum RejectReason {
+  INAPPROPRIATE
+  MISLEADING
+  SPAM
+  NOT_UNIVERSITY
+  DUPLICATE
+  OTHER
+}
+
+enum EventReportReason {
+  MISLEADING
+  SPAM
+  INAPPROPRIATE
+  UNSAFE
+  OTHER
+}
+
+enum EventReportOutcome {
+  DISMISSED
+  REMOVED
+}
+
 enum ChatType {
   PUBLIC_CLUB
   PRIVATE_GROUP
@@ -54,6 +97,18 @@ model User {
   faculty     Faculty?
   /// Interest tags the student picked; drive event recommendations.
   interests   String[]     @default([])
+  /// Onboarding: birth year instead of a date of birth (data minimisation). Age is derived from it.
+  birthYear   Int?
+  /// Study programme, free text limited to 80 chars (needed for the timetable import later).
+  program     String?
+  /// [{ code: "de", level: "C1" }] – ISO 639-1 codes with CEFR level.
+  languages   Json         @default("[]")
+  /// Opt-in: may others be suggested to you / may you be suggested to others. Forced off under 18.
+  matchingOptIn   Boolean  @default(false)
+  termsAcceptedAt DateTime?
+  matchingConsentAt DateTime?
+  /// Set once the onboarding wizard is completed. The web app shows the wizard until then.
+  onboardedAt DateTime?
   createdAt   DateTime     @default(now())
   events      Event[]
   memberships ChatMember[]
@@ -61,6 +116,74 @@ model User {
   chatsOwned  ChatRoom[]
   attending   EventAttendee[]
   teaching    Course[]
+  matchesOf   MatchSuggestion[] @relation("matchOwner")
+  matchedTo   MatchSuggestion[] @relation("matchOther")
+  /// Professors only: who may message them.
+  dmPolicy    DmPolicy @default(ALL)
+  /// Set when the account was deleted. The personal data is gone at that point; the row stays so references still resolve.
+  deletedAt   DateTime?
+  blocksGiven    Block[]  @relation("blocker")
+  blocksReceived Block[]  @relation("blocked")
+  reportsMade    Report[] @relation("reporter")
+  reportsAgainst Report[] @relation("reported")
+  eventReports   EventReport[]
+  scheduleEntries ScheduleEntry[]
+}
+
+/// One-sided: A blocks B. Either direction stops direct messages and matching between them.
+model Block {
+  blockerId String
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+}
+
+/// A report keeps a copy of the reported message: the reporter chooses to pass it on, nothing else is visible to staff.
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String
+  reporter     User         @relation("reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedId   String
+  reported     User         @relation("reported", fields: [reportedId], references: [id], onDelete: Cascade)
+  messageId    String
+  roomId       String
+  /// The message as the reporter saw it. Kept even if the sender later deletes the original.
+  bodySnapshot String
+  reason       ReportReason
+  note         String?
+  status       ReportStatus @default(OPEN)
+  createdAt    DateTime     @default(now())
+
+  @@index([status, createdAt])
+}
+
+/// Precomputed by the matching batch (npm run matching:batch). One row per direction: owner -> other.
+/// Served only while BOTH sides still have matching opted in; opting out hides them at read time.
+model MatchSuggestion {
+  id          String    @id @default(cuid())
+  ownerId     String
+  owner       User      @relation("matchOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  otherId     String
+  other       User      @relation("matchOther", fields: [otherId], references: [id], onDelete: Cascade)
+  score       Float
+  /// Human-readable reason, shown with the suggestion: "3 shared interests, both signed up for X".
+  reason      String
+  /// Set when the owner hides this suggestion. Survives re-computation so it does not come back.
+  dismissedAt DateTime?
+  computedAt  DateTime  @default(now())
+
+  @@unique([ownerId, otherId])
+}
+
+/** Tenant (university) branding. One row per deployment; without a row the built-in default theme applies. */
+model Tenant {
+  id        String   @id @default("default")
+  name      String
+  theme     Json
+  updatedAt DateTime @updatedAt
 }
 
 model Building {
@@ -80,6 +203,8 @@ model Event {
   startTime   DateTime
   endTime     DateTime
   status      EventStatus
+  /// Religious, political, health or similar: never used for matching (Art. 9 DSGVO, EuGH C-184/20).
+  sensitive   Boolean       @default(false)
   category    EventCategory @default(LEISURE)
   /// Interest tags, matched against User.interests for recommendations.
   tags        String[]      @default([])
@@ -92,8 +217,29 @@ model Event {
   createdBy   User        @relation(fields: [createdById], references: [id])
   createdAt   DateTime    @default(now())
   attendees   EventAttendee[]
+  /// Set when status is REJECTED, cleared on approval.
+  rejectionReason RejectReason?
+  rejectionNote   String?
+  reports     EventReport[]
 
   @@index([status, startTime])
+}
+
+/// A user flags an approved event. The office decides; the reporter learns the outcome, not who decided.
+model EventReport {
+  id        String              @id @default(cuid())
+  eventId   String
+  event     Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  reporterId String
+  reporter  User                @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason    EventReportReason
+  note      String?
+  status    ReportStatus        @default(OPEN)
+  outcome   EventReportOutcome?
+  createdAt DateTime            @default(now())
+
+  @@unique([eventId, reporterId])
+  @@index([status, createdAt])
 }
 
 model EventAttendee {
@@ -142,6 +288,23 @@ model Course {
   @@index([faculty, weekday])
 }
 
+/** One dated lesson from a student's imported timetable. Only the owner ever sees it. */
+model ScheduleEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// iCalendar UID: re-importing the same file updates entries instead of duplicating them.
+  uid       String
+  title     String
+  location  String?
+  start     DateTime
+  end       DateTime
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, uid])
+  @@index([userId, start])
+}
+
 model ChatMember {
   roomId   String
   userId   String
@@ -163,4 +326,10 @@ model Message {
   createdAt DateTime @default(now())
 
   @@index([roomId, createdAt])
+}
+
+/** Deleted university IDs, HMAC-hashed: a deleted person cannot sign in again and get a fresh account. */
+model DeletedIdentity {
+  idHash    String   @id
+  deletedAt DateTime @default(now())
 }

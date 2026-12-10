@@ -25,9 +25,11 @@ before(async () => {
 });
 after(() => app.close());
 
-test("k-anonymity threshold", () => {
-  assert.equal(anonymize(2), null);
-  assert.equal(anonymize(3), 3);
+test("k-anonymity threshold 5, shown rounded to steps of 5", () => {
+  assert.equal(anonymize(4), null);
+  assert.equal(anonymize(5), 5);
+  assert.equal(anonymize(7), 5);
+  assert.equal(anonymize(8), 10);
 });
 
 test("protected routes require a session", async () => {
@@ -105,29 +107,28 @@ test("public channels: only CLUB/OFFICE create, anyone joins; DMs only between s
   assert.equal(dm1.json().id, dm2.json().id);
 });
 
-test("presence: building id only; viewers see only same-faculty / same-interest counts, from 3 people", async () => {
+test("presence: building id only; viewers see only same-faculty / same-interest counts, from 5 people", async () => {
   await redis.del("presence:building:maschinenbau");
   assert.equal((await as("student", { method: "POST", url: "/api/presence/heartbeat", payload: { buildingId: "maschinenbau", lat: 1, lng: 2 } })).statusCode, 400);
   const matches = async (persona: string) =>
     (await as(persona, { url: "/api/buildings" })).json().buildings.find((b: { id: string }) => b.id === "maschinenbau").matches as { kind: string; key: string; count: number }[];
-  // three mechanical-engineering students who all like MUSIC (seed-only accounts, so heartbeats go straight to redis)
-  const crowd = await prisma.user.findMany({ where: { uniId: { startsWith: "s1001" } }, take: 3, orderBy: { uniId: "asc" } });
-  await prisma.user.updateMany({ where: { id: { in: crowd.map((c) => c.id) } }, data: { interests: ["MUSIC"] } });
+  // five mechanical-engineering students who all like MUSIC (seed-only accounts, so heartbeats go straight to redis)
+  const crowd = await prisma.user.findMany({ where: { uniId: { startsWith: "s1001" } }, take: 5, orderBy: { uniId: "asc" } });
+  await prisma.user.updateMany({ where: { id: { in: crowd.map((c) => c.id) } }, data: { interests: ["MUSIC"], faculty: "MECHANICAL" } });
   await as("student3", { method: "PATCH", url: "/api/users/me/interests", payload: { interests: ["MUSIC"] } });
-  await recordHeartbeat(redis, crowd[0].id, "maschinenbau");
-  await recordHeartbeat(redis, crowd[1].id, "maschinenbau");
-  assert.deepEqual(await matches("student"), []); // only 2 so far
-  await recordHeartbeat(redis, crowd[2].id, "maschinenbau");
-  assert.deepEqual(await matches("student"), [{ kind: "FACULTY", key: "MECHANICAL", count: 3 }]); // Max: same faculty, no MUSIC
-  assert.deepEqual(await matches("student3"), [{ kind: "INTEREST", key: "MUSIC", count: 3 }]); // Jonas: CS, likes MUSIC
-  await clearPresence(redis, crowd[2].id);
+  for (const c of crowd.slice(0, 4)) await recordHeartbeat(redis, c.id, "maschinenbau");
+  assert.deepEqual(await matches("student"), []); // only 4 so far
+  await recordHeartbeat(redis, crowd[4].id, "maschinenbau");
+  assert.deepEqual(await matches("student"), [{ kind: "FACULTY", key: "MECHANICAL", count: 5, simulated: false }]); // Max: same faculty, no MUSIC
+  assert.deepEqual(await matches("student3"), [{ kind: "INTEREST", key: "MUSIC", count: 5, simulated: false }]); // Jonas: CS, likes MUSIC
+  await clearPresence(redis, crowd[4].id);
   assert.deepEqual(await matches("student"), []);
 });
 
 test("attend: only approved events, idempotent, withdraw", async () => {
   const body = { title: "Attend", buildingId: "mensa", startTime: new Date().toISOString(), endTime: new Date(Date.now() + 3600e3).toISOString() };
   const rejected = (await as("club", { method: "POST", url: "/api/events", payload: { ...body, category: "CLUB" } })).json().event.id;
-  await as("office", { method: "PATCH", url: `/api/events/${rejected}/status`, payload: { status: "REJECTED" } });
+  await as("office", { method: "PATCH", url: `/api/events/${rejected}/status`, payload: { status: "REJECTED", reason: "SPAM" } });
   assert.equal((await as("student2", { method: "POST", url: `/api/events/${rejected}/attend` })).statusCode, 404);
   const id = (await as("council", { method: "POST", url: "/api/events", payload: { ...body, category: "CLUB" } })).json().event.id;
   const names = (r: { json(): { event: { attendees: { user: { id: string } }[] } } }) => r.json().event.attendees.map((a) => a.user.id);
@@ -141,11 +142,11 @@ test("professors: named status per building, only for professors, cleared on opt
     (await as("student", { url: "/api/buildings" })).json().buildings.flatMap((b: { id: string; professors: { user: { id: string }; status: string }[] }) =>
       b.professors.filter((p) => p.user.id === users.prof.id).map((p) => `${b.id}:${p.status}`),
     );
-  assert.equal((await as("student", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "OPEN" } })).statusCode, 403);
-  assert.equal((await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "LOUD" } })).statusCode, 400);
-  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "MESSAGE" } });
+  assert.equal((await as("student", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "OPEN", visibility: "ALL", ttlMinutes: 60 } })).statusCode, 403);
+  assert.equal((await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "LOUD", visibility: "ALL", ttlMinutes: 60 } })).statusCode, 400);
+  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "mensa", status: "MESSAGE", visibility: "ALL", ttlMinutes: 60 } });
   assert.deepEqual(await visible(), ["mensa:MESSAGE"]);
-  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "rundbau", status: "BUSY" } });
+  await as("prof", { method: "POST", url: "/api/presence/professor", payload: { buildingId: "rundbau", status: "BUSY", visibility: "ALL", ttlMinutes: 60 } });
   assert.deepEqual(await visible(), ["rundbau:BUSY"]);
   await as("prof", { method: "DELETE", url: "/api/presence" });
   assert.deepEqual(await visible(), []);

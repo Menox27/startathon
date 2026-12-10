@@ -4,14 +4,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Lock, MessageCirclePlus, Plus, Send, User as UserIcon, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, CATEGORY, ROLE_LABEL, type EventCategory, type Message, type MyChat, type PublicChannel, type PublicUser, type User } from "@/lib/api";
+import { api, CATEGORY, REPORT_REASON_LABEL, ROLE_LABEL, type EventCategory, type Message, type MyChat, type PublicChannel, type PublicUser, type ReportReason, type User } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { useCampusStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { BlocksDialog } from "./my-tools";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
-import { Input, Label } from "./ui/input";
+import { Input, Label, NativeSelect } from "./ui/input";
 
 type ChatsResponse = { mine: MyChat[]; publicChannels: PublicChannel[] };
 
@@ -41,11 +42,15 @@ export function ChatSection({ user }: { user: User }) {
       qc.setQueryData<{ messages: Message[] }>(["messages", m.roomId], (old) =>
         old && !old.messages.some((x) => x.id === m.id) ? { messages: [...old.messages, m] } : old,
       );
+    const onDeleted = ({ id, roomId }: { id: string; roomId: string }) =>
+      qc.setQueryData<{ messages: Message[] }>(["messages", roomId], (old) => (old ? { messages: old.messages.filter((m) => m.id !== id) } : old));
     socket.on("chats:changed", onChanged);
     socket.on("message:new", onMessage);
+    socket.on("message:deleted", onDeleted);
     return () => {
       socket.off("chats:changed", onChanged);
       socket.off("message:new", onMessage);
+      socket.off("message:deleted", onDeleted);
     };
   }, [qc]);
 
@@ -69,6 +74,7 @@ export function ChatSection({ user }: { user: User }) {
         <div className="flex flex-wrap gap-2 p-3">
           <CreateChatDialog user={user} onCreated={opened} />
           {(user.role === "STUDENT" || user.role === "PROFESSOR") && <DirectMessageDialog onCreated={opened} />}
+          <BlocksDialog />
         </div>
 
         <nav aria-label="My chats" className="p-3">
@@ -139,6 +145,26 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const count = messages.data?.messages.length ?? 0;
+  const qc = useQueryClient();
+
+  const otherId = chat.type === "DIRECT" ? chat.members.find((m) => m.id !== user.id)?.id : undefined;
+  const blocks = useQuery({
+    queryKey: ["blocks"],
+    queryFn: () => api<{ blocks: { id: string }[] }>("/api/blocks").then((d) => d.blocks),
+    enabled: !!otherId,
+  });
+  const blocked = !!otherId && !!blocks.data?.some((b) => b.id === otherId);
+  const block = useMutation({
+    mutationFn: (id: string) => api(blocked ? `/api/blocks/${id}` : "/api/blocks", blocked ? { method: "DELETE" } : { method: "POST", body: { userId: id } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["blocks"] }),
+    onError: (e: Error) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/api/messages/${id}`, { method: "DELETE" }),
+    onSuccess: (_d, id) =>
+      qc.setQueryData<{ messages: Message[] }>(["messages", chat.id], (old) => (old ? { messages: old.messages.filter((m) => m.id !== id) } : old)),
+    onError: (e: Error) => setError(e.message),
+  });
 
   useEffect(() => {
     getSocket().emit("room:join", chat.id);
@@ -173,7 +199,14 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
             {chat.members.length} {chat.members.length === 1 ? "member" : "members"}
           </p>
         </div>
-        {chat.type === "PRIVATE_GROUP" && <InviteDialog chat={chat} />}
+        <div className="flex items-center gap-2">
+          {chat.type === "PRIVATE_GROUP" && <InviteDialog chat={chat} />}
+          {otherId && (
+            <Button size="sm" variant="outline" disabled={block.isPending} onClick={() => block.mutate(otherId)}>
+              {blocked ? "Unblock" : "Block"}
+            </Button>
+          )}
+        </div>
       </header>
 
       <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -186,7 +219,16 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
               <div className={cn("max-w-[80%] rounded-2xl px-3 py-2 text-sm", own ? "bg-primary text-primary-foreground" : "bg-white/85 ring-1 ring-border")}>
                 <p className="break-words whitespace-pre-wrap">{m.body}</p>
               </div>
-              <span className="mt-0.5 text-[10px] text-muted-foreground">{format(new Date(m.createdAt), "HH:mm")}</span>
+              <span className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+                {format(new Date(m.createdAt), "HH:mm")}
+                {own ? (
+                  <button type="button" className="cursor-pointer underline" onClick={() => remove.mutate(m.id)}>
+                    Delete
+                  </button>
+                ) : (
+                  <ReportMessage message={m} />
+                )}
+              </span>
             </div>
           );
         })}
@@ -200,6 +242,69 @@ function ChatWindow({ chat, user }: { chat: MyChat; user: User }) {
       </form>
       {error && <p className="px-3 pb-2 text-xs text-destructive">{error}</p>}
     </section>
+  );
+}
+
+function ReportMessage({ message }: { message: Message }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<ReportReason>("HARASSMENT");
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(false);
+  const report = useMutation({
+    mutationFn: () => api("/api/reports", { method: "POST", body: { messageId: message.id, reason, note: note.trim() || undefined } }),
+    onSuccess: () => setSent(true),
+  });
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        setSent(false);
+        setNote("");
+      }}
+    >
+      <DialogTrigger asChild>
+        <button type="button" className="cursor-pointer underline">
+          Report
+        </button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>Report this message</DialogTitle>
+        <DialogDescription>
+          The office receives a copy of this message with your report. Nothing else from the chat is shared.
+        </DialogDescription>
+        {sent ? (
+          <p className="text-sm text-success">Thank you. The report has been sent.</p>
+        ) : (
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              report.mutate();
+            }}
+          >
+            <Label>
+              Reason
+              <NativeSelect aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value as ReportReason)}>
+                {(Object.keys(REPORT_REASON_LABEL) as ReportReason[]).map((r) => (
+                  <option key={r} value={r}>
+                    {REPORT_REASON_LABEL[r]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Label>
+            <Label>
+              Note (optional)
+              <Input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Label>
+            {report.isError && <p className="text-sm text-destructive">{report.error.message}</p>}
+            <Button type="submit" disabled={report.isPending}>
+              Send report
+            </Button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

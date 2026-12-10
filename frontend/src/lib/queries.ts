@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { endOfDay, parseISO, startOfDay } from "date-fns";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Building, type CampusEvent, type Course, type Recommendation, type Role, type User } from "./api";
 import { locateBuilding, SIM_LOCATIONS } from "./campus";
 import { useCampusStore } from "./store";
@@ -42,13 +42,12 @@ export const overlapsDay = (e: CampusEvent, day: string) =>
 export const sharesLocation = (role: Role) => role === "STUDENT" || role === "PROFESSOR";
 
 /**
- * The building the (simulated) device is in, or null outside every building. Students consent to anonymous
- * sharing when they sign in; professors choose (connectEnabled = "show me on the map").
+ * The building the (simulated) device is in, or null outside every building. Only students are located
+ * automatically (anonymous sharing, agreed at sign-in). Professors publish a status by hand instead.
  */
 export function useCurrentBuilding(role: Role) {
-  const { connectEnabled, simLocation } = useCampusStore();
-  const sharing = role === "STUDENT" || (role === "PROFESSOR" && connectEnabled);
-  return sharing ? locateBuilding(SIM_LOCATIONS[simLocation].gps) : null;
+  const { simLocation } = useCampusStore();
+  return role === "STUDENT" ? locateBuilding(SIM_LOCATIONS[simLocation].gps) : null;
 }
 
 export const useCourses = () =>
@@ -62,32 +61,76 @@ export const useRecommendations = () =>
   });
 
 /**
- * Every 60 s while opted in: students send `{ buildingId }` (anonymous count), professors `{ buildingId, status }`
- * (shown by name). Never sends coordinates.
+ * A student's presence is shared only after an explicit check-in, which lasts two hours and is not extended by the
+ * heartbeat. Every 60 s the heartbeat sends `{ buildingId }` only. When the server reports the check-in expired,
+ * sharing stops and `expired` turns true until the student checks in again. Never coordinates.
  */
 export function usePresenceHeartbeat(role: Role) {
   const buildingId = useCurrentBuilding(role);
-  const status = useCampusStore((s) => s.profStatus);
   const qc = useQueryClient();
   const active = useRef(false);
+  const [expired, setExpired] = useState(false);
+  // Off until the student presses the button. Opening the app never shares anything.
+  const [sharing, setSharing] = useState(false);
+  // true when the last check-in was refused or failed: sharing did not start
+  const [failed, setFailed] = useState(false);
+  // bumping this re-runs the effect, which checks in again and restarts the heartbeat
+  const [attempt, setAttempt] = useState(0);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["buildings"] });
 
   useEffect(() => {
-    const refresh = () => qc.invalidateQueries({ queryKey: ["buildings"] });
-    if (!buildingId) {
+    if (!sharing || !buildingId) {
       if (active.current) {
         active.current = false;
         api("/api/presence", { method: "DELETE" }).then(refresh, () => {});
       }
+      setExpired(false);
       return;
     }
     active.current = true;
+    setExpired(false);
+    setFailed(false);
+    // The check-in is async: a cleanup that runs before it answers must stop the timer it would start.
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
     const beat = () =>
-      (role === "PROFESSOR"
-        ? api("/api/presence/professor", { method: "POST", body: { buildingId, status } })
-        : api("/api/presence/heartbeat", { method: "POST", body: { buildingId } })
-      ).then(refresh, () => {});
-    beat();
-    const timer = setInterval(beat, 60_000);
-    return () => clearInterval(timer);
-  }, [buildingId, status, role, qc]);
+      api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, (e: unknown) => {
+        if (e instanceof ApiError && e.status === 409) {
+          stop();
+          setExpired(true);
+          refresh();
+        }
+      });
+    // a fresh building means a fresh check-in; the heartbeat then keeps it alive for the rest of the two hours
+    api("/api/presence/checkin", { method: "POST", body: { buildingId } }).then(() => {
+      if (cancelled) return;
+      refresh();
+      timer = setInterval(beat, 60_000);
+    }, () => {
+      // Not established: sharing does not start, and the student is told.
+      if (!cancelled) {
+        setSharing(false);
+        setFailed(true);
+      }
+    });
+    return stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharing, buildingId, role, qc, attempt]);
+
+  return {
+    sharing,
+    expired,
+    failed,
+    /** Explicit start (button press): a fresh two-hour check-in. */
+    share: () => {
+      setExpired(false);
+      setAttempt((n) => n + 1);
+      setSharing(true);
+    },
+    stop: () => setSharing(false),
+  };
 }

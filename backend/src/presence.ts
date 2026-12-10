@@ -1,13 +1,33 @@
 import type { Redis } from "ioredis";
 
 export const PRESENCE_TTL_SECONDS = 120;
-export const K_ANONYMITY = 3;
+/** A check-in shows you on the map for at most this long. Heartbeats do not extend it; the student must check in again. */
+export const CHECKIN_TTL_SECONDS = 2 * 60 * 60;
+/** Counts below this are never exposed (k-anonymity). */
+export const K_ANONYMITY = 5;
+/** Shown counts are rounded to steps of this size, so exact head counts can't be read off the map. */
+export const COUNT_STEP = 5;
 
 const buildingKey = (buildingId: string) => `presence:building:${buildingId}`;
 const userKey = (userId: string) => `presence:user:${userId}`;
+const checkinKey = (userId: string) => `presence:checkin:${userId}`;
 
-/** Counts below the k-anonymity threshold are never exposed. */
-export const anonymize = (count: number) => (count >= K_ANONYMITY ? count : null);
+/** Below the threshold: null (hidden). Otherwise the count rounded to the nearest step. */
+export const anonymize = (count: number) => (count >= K_ANONYMITY ? Math.round(count / COUNT_STEP) * COUNT_STEP : null);
+
+/** Starts a check-in. The key expires on its own after CHECKIN_TTL_SECONDS. */
+export async function startCheckin(redis: Redis, userId: string) {
+  await redis.set(checkinKey(userId), "1", "EX", CHECKIN_TTL_SECONDS);
+  return new Date(Date.now() + CHECKIN_TTL_SECONDS * 1000).toISOString();
+}
+
+export async function hasCheckin(redis: Redis, userId: string) {
+  return (await redis.exists(checkinKey(userId))) === 1;
+}
+
+export async function clearCheckin(redis: Redis, userId: string) {
+  await redis.del(checkinKey(userId));
+}
 
 /** Records that a user is in a building. Only the building id is stored, never coordinates. */
 export async function recordHeartbeat(redis: Redis, userId: string, buildingId: string) {
@@ -60,32 +80,56 @@ export function matchesFor(viewer: Profile, others: Profile[], extra: (key: stri
 }
 
 /**
- * Professors opt in to being shown by name, with their building and a status. Unlike student presence this is not
- * anonymous, so it is kept apart: one key per professor (expires like a heartbeat) plus an index set.
+ * Professors publish a status by hand: a status, a building, an optional short note, who may see it, and an expiry of
+ * 30 min to 4 h. Stored only in Redis with that TTL, so nothing is kept after it runs out. No history, no automatic
+ * re-sending, nothing is shown without an explicit publish (default: invisible).
  */
 export const PROF_STATUSES = ["BUSY", "MESSAGE", "OPEN"] as const; // red: do not disturb, yellow: write me, green: come sit with me
 export type ProfStatus = (typeof PROF_STATUSES)[number];
+export const PROF_VISIBILITY = ["ALL", "PROFESSORS"] as const;
+export type ProfVisibility = (typeof PROF_VISIBILITY)[number];
+export const PROF_TTL_MIN = 30;
+export const PROF_TTL_MAX = 240;
+
+export type ProfRecord = {
+  buildingId: string;
+  status: ProfStatus;
+  visibility: ProfVisibility;
+  locationNote: string | null;
+  expiresAt: string;
+};
+export type ProfPublish = Omit<ProfRecord, "expiresAt">;
+
 const PROFS = "profs";
 const profKey = (userId: string) => `prof:${userId}`;
 
-export async function recordProfessor(redis: Redis, userId: string, buildingId: string, status: ProfStatus, ttl = PRESENCE_TTL_SECONDS) {
-  await redis.multi().set(profKey(userId), JSON.stringify({ buildingId, status }), "EX", ttl).sadd(PROFS, userId).exec();
+export async function recordProfessor(redis: Redis, userId: string, publish: ProfPublish, ttlMinutes: number) {
+  const ttlSeconds = ttlMinutes * 60;
+  const record: ProfRecord = { ...publish, expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString() };
+  await redis.multi().set(profKey(userId), JSON.stringify(record), "EX", ttlSeconds).sadd(PROFS, userId).exec();
+  return record;
 }
 
 export async function clearProfessor(redis: Redis, userId: string) {
   await redis.multi().del(profKey(userId)).srem(PROFS, userId).exec();
 }
 
-/** Visible professors: userId -> { buildingId, status }. Prunes index entries whose key has expired. */
+/** The caller's own current status, or null when hidden or expired. */
+export async function myProfessorStatus(redis: Redis, userId: string): Promise<ProfRecord | null> {
+  const raw = await redis.get(profKey(userId));
+  return raw ? (JSON.parse(raw) as ProfRecord) : null;
+}
+
+/** Currently published professor statuses: userId -> record. Prunes index entries whose key has expired. */
 export async function visibleProfessors(redis: Redis) {
   const ids = await redis.smembers(PROFS);
-  if (ids.length === 0) return {};
+  if (ids.length === 0) return {} as Record<string, ProfRecord>;
   const values = await redis.mget(ids.map(profKey));
   const expired = ids.filter((_, i) => !values[i]);
   if (expired.length) await redis.srem(PROFS, ...expired);
   return Object.fromEntries(
-    ids.flatMap((id, i) => (values[i] ? [[id, JSON.parse(values[i]!) as { buildingId: string; status: ProfStatus }]] : [])),
-  ) as Record<string, { buildingId: string; status: ProfStatus }>;
+    ids.flatMap((id, i) => (values[i] ? [[id, JSON.parse(values[i]!) as ProfRecord]] : [])),
+  ) as Record<string, ProfRecord>;
 }
 
 /** Pitch demo head count: 50–100 per building, stable per building and drifting slowly (new value every 5 min). */

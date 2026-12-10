@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, isPast } from "date-fns";
 import { enGB } from "date-fns/locale";
 import { CalendarDays, Check, Clock, MapPin, Users } from "lucide-react";
-import { api, ROLE_LABEL, type CampusEvent, type MyChat, type PublicUser, type User } from "@/lib/api";
+import { api, EVENT_REPORT_REASON_LABEL, REJECT_REASON_LABEL, ROLE_LABEL, type CampusEvent, type EventReportReason, type MyChat, type PublicUser, type User } from "@/lib/api";
 import { CAMPUSES, SHAPE_BY_ID } from "@/lib/campus";
 import { useBuildings, useEvents } from "@/lib/queries";
 import { useCampusStore } from "@/lib/store";
@@ -12,7 +12,9 @@ import { cn, useLastDefined } from "@/lib/utils";
 import { CategoryTag } from "./calendar-section";
 import { CampusSvg, initials } from "./campus-svg";
 import { Badge } from "./ui/badge";
+import { useState } from "react";
 import { Button } from "./ui/button";
+import { Input, NativeSelect } from "./ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
 const HUES = [222, 262, 172, 18, 330, 140, 40, 196];
@@ -79,6 +81,12 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
           <DialogTitle className="text-2xl leading-tight font-semibold tracking-[-0.02em] text-balance">{e.title}</DialogTitle>
           {e.status === "PENDING" && <Badge variant="warning">Awaiting approval by the university office</Badge>}
           {e.status === "REJECTED" && <Badge variant="destructive">Rejected</Badge>}
+          {e.status === "REJECTED" && e.rejectionReason && (
+            <p className="text-sm text-muted-foreground">
+              Reason: {REJECT_REASON_LABEL[e.rejectionReason]}
+              {e.rejectionNote && <> — “{e.rejectionNote}”</>}
+            </p>
+          )}
         </div>
 
         <dl className="grid gap-2.5 text-sm">
@@ -143,6 +151,8 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
           {attend.isError && <span className="text-sm text-destructive">{attend.error.message}</span>}
         </div>
 
+        {e.status === "APPROVED" && e.createdBy.id !== user.id && <ReportEvent eventId={e.id} />}
+
         <section className="space-y-3">
           <h3 className="flex items-baseline gap-2 font-semibold">
             Who's going
@@ -178,5 +188,46 @@ function EventSheet({ event: e, user }: { event: CampusEvent; user: User }) {
         </div>
       </aside>
     </DialogContent>
+  );
+}
+
+/** Any signed-in user can flag an approved event. The office decides; one report per person. */
+function ReportEvent({ eventId }: { eventId: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<EventReportReason>("MISLEADING");
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(false);
+  const report = useMutation({
+    mutationFn: () => api(`/api/events/${eventId}/reports`, { method: "POST", body: { reason, note: note.trim() || undefined } }),
+    onSuccess: () => setSent(true),
+  });
+  if (sent) return <p className="text-sm text-muted-foreground">Thanks. The office will review this event.</p>;
+  if (!open)
+    return (
+      <button type="button" className="w-fit cursor-pointer text-sm text-muted-foreground underline" onClick={() => setOpen(true)}>
+        Report this event
+      </button>
+    );
+  return (
+    <form
+      className="grid gap-2 rounded-2xl border border-border bg-white/60 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        report.mutate();
+      }}
+    >
+      <NativeSelect aria-label="Report reason" value={reason} onChange={(e) => setReason(e.target.value as EventReportReason)}>
+        {(Object.keys(EVENT_REPORT_REASON_LABEL) as EventReportReason[]).map((r) => (
+          <option key={r} value={r}>
+            {EVENT_REPORT_REASON_LABEL[r]}
+          </option>
+        ))}
+      </NativeSelect>
+      <Input aria-label="Report note" maxLength={500} placeholder={reason === "OTHER" ? "What is wrong? (required)" : "Note (optional)"} value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button type="submit" variant="outline" disabled={report.isPending || (reason === "OTHER" && !note.trim())}>
+        Send report
+      </Button>
+      {report.isError && <p className="text-sm text-destructive sm:col-span-3">{report.error.message}</p>}
+    </form>
   );
 }
