@@ -63,23 +63,30 @@ export function usePresenceHeartbeat(role: Role) {
     active.current = true;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const beat = () =>
       api("/api/presence/heartbeat", { method: "POST", body: { buildingId } }).then(refresh, (err) => {
         // 409: the 2-hour check-in ran out. Stop; the student has to switch Connect on again.
         if (err instanceof ApiError && err.status === 409) clearInterval(timer);
       });
-    // The explicit check-in comes first: the backend rejects heartbeats without it.
-    api("/api/presence/checkin", { method: "POST", body: { buildingId } }).then(
-      () => {
-        if (cancelled) return;
-        beat();
-        timer = setInterval(beat, 60_000);
-      },
-      () => {},
-    );
+    // The explicit check-in comes first: the backend rejects heartbeats without it. A failed check-in is retried every 15 s.
+    const checkIn = () => {
+      api("/api/presence/checkin", { method: "POST", body: { buildingId } }).then(
+        () => {
+          if (cancelled) return;
+          beat();
+          timer = setInterval(beat, 60_000);
+        },
+        () => {
+          if (!cancelled) retry = setTimeout(checkIn, 15_000);
+        },
+      );
+    };
+    checkIn();
     return () => {
       cancelled = true;
       clearInterval(timer);
+      clearTimeout(retry);
     };
   }, [buildingId, qc]);
 }
