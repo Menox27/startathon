@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { fail } from "../http.js";
 import { blockedIdsFor } from "../dm-rules.js";
-import { ageFromBirthYear } from "../matching.js";
+import { ageFromBirthYear, minAgeFromBirthYear } from "../matching.js";
 
 const SPAN = 5;
 
@@ -23,11 +23,13 @@ export async function matchRoutes(app: FastifyInstance) {
     return {
       // Only what the viewer needs: name, programme, an age span (never the exact age) and the reason.
       matches: rows.map((r) => {
-        const age = ageFromBirthYear(r.other.birthYear ?? now.getFullYear(), now);
-        const low = Math.floor(age / SPAN) * SPAN;
+        // The birthday is unknown: the span must include the lowest and the highest age the birth year allows.
+        const birthYear = r.other.birthYear ?? now.getFullYear();
+        const low = Math.floor(minAgeFromBirthYear(birthYear, now) / SPAN) * SPAN;
+        const high = Math.floor(ageFromBirthYear(birthYear, now) / SPAN) * SPAN + SPAN - 1;
         return {
           user: { id: r.other.id, fullName: r.other.fullName, program: r.other.program },
-          ageRange: `${low}–${low + SPAN - 1}`,
+          ageRange: `${low}–${high}`,
           score: r.score,
           reason: r.reason,
         };

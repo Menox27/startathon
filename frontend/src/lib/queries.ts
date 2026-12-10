@@ -72,6 +72,8 @@ export function usePresenceHeartbeat(role: Role) {
   const [expired, setExpired] = useState(false);
   // Off until the student presses the button. Opening the app never shares anything.
   const [sharing, setSharing] = useState(false);
+  // true when the last check-in was refused or failed: sharing did not start
+  const [failed, setFailed] = useState(false);
   // bumping this re-runs the effect, which checks in again and restarts the heartbeat
   const [attempt, setAttempt] = useState(0);
   const refresh = () => qc.invalidateQueries({ queryKey: ["buildings"] });
@@ -87,6 +89,7 @@ export function usePresenceHeartbeat(role: Role) {
     }
     active.current = true;
     setExpired(false);
+    setFailed(false);
     // The check-in is async: a cleanup that runs before it answers must stop the timer it would start.
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -107,7 +110,13 @@ export function usePresenceHeartbeat(role: Role) {
       if (cancelled) return;
       refresh();
       timer = setInterval(beat, 60_000);
-    }, () => {});
+    }, () => {
+      // Not established: sharing does not start, and the student is told.
+      if (!cancelled) {
+        setSharing(false);
+        setFailed(true);
+      }
+    });
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharing, buildingId, role, qc, attempt]);
@@ -115,6 +124,7 @@ export function usePresenceHeartbeat(role: Role) {
   return {
     sharing,
     expired,
+    failed,
     /** Explicit start (button press): a fresh two-hour check-in. */
     share: () => {
       setExpired(false);

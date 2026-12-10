@@ -29,8 +29,8 @@ export function ConnectPanel({ user }: { user: User }) {
         {isProf
           ? "Hidden by default. Once you publish a status, students see your name, building and status until the time you chose runs out."
           : user.role === "STUDENT"
-            ? "You agreed to this when signing in: only the building you're in is shared, anonymously. You see how many people share your faculty or interests – from 3 people up."
-            : "You see how many people in each building share your faculty or interests – from 3 people up."}
+            ? "Sharing is off until you press \"Share my presence for 2 hours\" on the dashboard. Then only your building is shared, anonymously, for up to two hours. You see how many people share your faculty or interests; counts appear from 5 people up, in steps of 5."
+            : "You see how many people in each building share your faculty or interests; counts appear from 5 people up, in steps of 5."}
       </p>
 
       {isProf && <ProfessorStatusCard dmPolicy={user.dmPolicy} />}

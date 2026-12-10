@@ -5,6 +5,7 @@ import { addDays, addHours } from "date-fns";
 import { buildApp } from "./app.js";
 import { prisma } from "./db.js";
 import { env } from "./env.js";
+import { storageUid } from "./ical.js";
 
 env.DEMO_CROWD = "false";
 const app = await buildApp();
@@ -124,7 +125,7 @@ test("a skipped lesson that is still in the calendar is kept; only a lesson gone
   assert.equal(res.statusCode, 200);
   assert.equal(res.json().report.counts.removed, 1);
   const uids = (await prisma.scheduleEntry.findMany({ where: { userId: ids.student }, select: { uid: true } })).map((e) => e.uid).sort();
-  assert.deepEqual(uids, ["T-1", "T-2"]);
+  assert.deepEqual(uids, [storageUid("T-1"), storageUid("T-2")].sort());
 });
 
 /** Timestamp `day` days from now, optionally `hours` later, in iCalendar UTC form. */

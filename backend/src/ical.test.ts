@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { MAX_EVENTS, parseIcs, zonedToUtc } from "./ical.js";
+import { MAX_EVENTS, parseIcs, storageUid, zonedToUtc } from "./ical.js";
 
 const fixture = readFileSync(fileURLToPath(new URL("./fixtures/timetable.ics", import.meta.url)), "utf8");
 const NOW = new Date("2026-12-09T12:00:00Z");
@@ -19,9 +19,9 @@ test("fixture: usable entries are read, recurring/cancelled/broken ones are repo
   assert.deepEqual(
     r.events.map((e) => [e.uid, e.start.toISOString(), e.end.toISOString()]),
     [
-      ["ws26-ET-101-20261214@thws-test", "2026-12-14T07:15:00.000Z", "2026-12-14T08:45:00.000Z"],
-      ["ws26-ET-102-20261215@thws-test", "2026-12-15T09:00:00.000Z", "2026-12-15T10:30:00.000Z"],
-      ["ws26-ET-103-20261216@thws-test", "2026-12-16T12:00:00.000Z", "2026-12-16T13:15:00.000Z"],
+      [storageUid("ws26-ET-101-20261214@thws-test"), "2026-12-14T07:15:00.000Z", "2026-12-14T08:45:00.000Z"],
+      [storageUid("ws26-ET-102-20261215@thws-test"), "2026-12-15T09:00:00.000Z", "2026-12-15T10:30:00.000Z"],
+      [storageUid("ws26-ET-103-20261216@thws-test"), "2026-12-16T12:00:00.000Z", "2026-12-16T13:15:00.000Z"],
     ],
   );
   assert.equal(r.counts.seen, 6);
@@ -60,7 +60,7 @@ test("entries outside the window (30 days back, a year ahead) are not stored", (
     "END:VCALENDAR",
   ].join("\n");
   const r = parseIcs(ics, NOW);
-  assert.deepEqual(r.events.map((e) => e.uid), ["now"]);
+  assert.deepEqual(r.events.map((e) => e.uid), [storageUid("now")]);
   assert.equal(r.counts.outsideWindow, 2);
 });
 
@@ -97,6 +97,23 @@ test("an impossible date such as 31 February is skipped, not moved to another da
   assert.equal(report.counts.skipped, 1);
 });
 
+test("two lessons whose UIDs differ only in inner whitespace stay two lessons", () => {
+  const ev = (uid: string, day: string) => `BEGIN:VEVENT
+UID:${uid}
+DTSTART:${day}T100000
+DTEND:${day}T120000
+SUMMARY:${uid}
+END:VEVENT`;
+  const text = `BEGIN:VCALENDAR
+VERSION:2.0
+${ev("W  1", "20270105")}
+${ev("W 1", "20270106")}
+END:VCALENDAR`;
+  const report = parseIcs(text, new Date(2026, 11, 9));
+  assert.equal(report.events.length, 2);
+  assert.notEqual(report.events[0].uid, report.events[1].uid);
+});
+
 test("two lessons whose UIDs only differ after 200 characters stay two lessons", () => {
   const prefix = "X".repeat(220);
   const ev = (suffix: string, day: string) => `BEGIN:VEVENT
@@ -119,6 +136,6 @@ test("a skipped lesson (recurring rule) is still reported as present, so it is n
   const text = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:RR-1\nDTSTART:20270105T100000\nDTEND:20270105T120000\nRRULE:FREQ=WEEKLY\nSUMMARY:Wiederkehrend\nEND:VEVENT\nBEGIN:VEVENT\nUID:OK-1\nDTSTART:20270106T100000\nDTEND:20270106T120000\nSUMMARY:Einmal\nEND:VEVENT\nEND:VCALENDAR";
   const report = parseIcs(text, new Date(2026, 11, 9));
   assert.equal(report.events.length, 1);
-  assert.ok(report.presentUids.includes("RR-1"), "the recurring lesson is still in the file");
-  assert.ok(report.presentUids.includes("OK-1"));
+  assert.ok(report.presentUids.includes(storageUid("RR-1")), "the recurring lesson is still in the file");
+  assert.ok(report.presentUids.includes(storageUid("OK-1")));
 });

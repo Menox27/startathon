@@ -32,6 +32,7 @@ export function Dashboard({ user }: { user: User }) {
       {user.role === "STUDENT" && (
         <div role="status" className="mx-auto mb-3 flex max-w-[1480px] flex-wrap items-center gap-3 px-4 text-sm lg:px-6">
           {presence.expired && <span>Your check-in has expired, so you are no longer shown on the map.</span>}
+          {presence.failed && <span role="alert">Sharing could not start, so you are not shown on the map. Please try again.</span>}
           {presence.sharing ? (
             <>
               <span>You are shown on the map for up to two hours.</span>

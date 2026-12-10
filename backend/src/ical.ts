@@ -26,8 +26,11 @@ export type IcsReport = {
 
 const clean = (s: string, max: number) => s.replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** The key a lesson is stored under. Long UIDs are hashed, not cut: cutting could merge two different lessons. */
-export const storageUid = (uid: string) => (uid.length > 200 ? "sha256:" + createHash("sha256").update(uid).digest("hex") : clean(uid, 200));
+/**
+ * The key a lesson is stored under: a hash of the exact UID. Nothing is cut or normalised, so two different UIDs
+ * can never share a row (cutting or removing whitespace could merge two lessons).
+ */
+export const storageUid = (uid: string) => "sha256:" + createHash("sha256").update(uid).digest("hex");
 const unescapeText = (s: string) => s.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1");
 
 /** Offset in ms of a zone at a given instant (zone time minus UTC). */
