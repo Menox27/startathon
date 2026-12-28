@@ -2,9 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { addDays, endOfDay, parseISO, startOfDay } from "date-fns";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "../db.js";
-import { fail } from "../http.js";
-import { INTERESTS } from "../personas.js";
+import { prisma } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { INTERESTS } from "../core/personas.js";
 
 export const eventSelect = {
   id: true,

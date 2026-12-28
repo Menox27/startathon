@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { endAllSessions } from "../auth.js";
+import { endAllSessions } from "../core/auth.js";
 import { identityHash } from "./auth.js";
-import { prisma, redis } from "../db.js";
-import { fail } from "../http.js";
-import { clearCheckin, clearPresence, clearProfessor } from "../presence.js";
+import { prisma, redis } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { clearCheckin, clearPresence, clearProfessor } from "../domain/presence.js";
 
 export const DELETED_NAME = "Gelöschtes Konto";
 

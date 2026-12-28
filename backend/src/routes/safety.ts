@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "../db.js";
-import { fail } from "../http.js";
-import { deleteOwnMessage } from "../messages.js";
+import { prisma } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { deleteOwnMessage } from "../domain/messages.js";
 
 const REPORT_REASONS = ["HARASSMENT", "SPAM", "SEXUAL", "THREAT", "OTHER"] as const;
 const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });

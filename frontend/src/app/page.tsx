@@ -1,8 +1,8 @@
 "use client";
 
-import { Dashboard } from "@/components/dashboard";
-import { LoginScreen } from "@/components/login-screen";
-import { Onboarding } from "@/components/onboarding";
+import { Dashboard } from "@/components/features/dashboard";
+import { LoginScreen } from "@/components/features/login-screen";
+import { Onboarding } from "@/components/features/onboarding";
 import { useMe } from "@/lib/queries";
 
 export default function Home() {

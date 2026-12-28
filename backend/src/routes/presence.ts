@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma, redis } from "../db.js";
-import { fail } from "../http.js";
+import { prisma, redis } from "../core/db.js";
+import { fail } from "../core/http.js";
 import {
   clearCheckin,
   clearPresence,
@@ -15,7 +15,7 @@ import {
   recordHeartbeat,
   recordProfessor,
   startCheckin,
-} from "../presence.js";
+} from "../domain/presence.js";
 
 // .strict(): reject any payload that carries more than the building id (e.g. coordinates).
 const heartbeatBody = z.object({ buildingId: z.string().min(1) }).strict();

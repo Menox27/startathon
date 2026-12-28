@@ -1,8 +1,8 @@
 import { endOfDay, startOfDay } from "date-fns";
 import type { FastifyInstance } from "fastify";
-import { prisma, redis } from "../db.js";
-import { env } from "../env.js";
-import { demoShare, matchesFor, presentUsers, visibleProfessors } from "../presence.js";
+import { prisma, redis } from "../core/db.js";
+import { env } from "../core/env.js";
+import { demoShare, matchesFor, presentUsers, visibleProfessors } from "../domain/presence.js";
 import { eventSelect } from "./events.js";
 
 export async function buildingRoutes(app: FastifyInstance) {

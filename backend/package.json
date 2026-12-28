@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch src/core/server.ts",
     "build": "tsc",
-    "start": "node dist/src/server.js",
+    "start": "node dist/src/core/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test --test-concurrency=1 src/**/*.test.ts",
-    "demo:crowd": "tsx src/demo-crowd.ts",
-    "matching:batch": "tsx src/matching-run.ts"
+    "test": "tsx --test --test-concurrency=1 test/**/*.test.ts",
+    "demo:crowd": "tsx src/domain/demo-crowd.ts",
+    "matching:batch": "tsx src/domain/matching-run.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

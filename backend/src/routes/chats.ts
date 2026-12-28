@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "../db.js";
-import { fail } from "../http.js";
-import { directMessageBlockReason } from "../dm-rules.js";
-import { NEW_DM_LIMIT, withinLimit } from "../rate-limit.js";
-import { redis } from "../db.js";
+import { prisma } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { directMessageBlockReason } from "../domain/dm-rules.js";
+import { NEW_DM_LIMIT, withinLimit } from "../core/rate-limit.js";
+import { redis } from "../core/db.js";
 
 const name = z.string().trim().min(1).max(80);
 const category = z.enum(["STUDY", "LEISURE", "TRAINING", "CLUB", "CAREER"]).optional();

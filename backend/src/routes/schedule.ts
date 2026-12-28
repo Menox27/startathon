@@ -1,9 +1,9 @@
 import { addDays, subDays } from "date-fns";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "../db.js";
-import { fail } from "../http.js";
-import { FUTURE_DAYS, MAX_ICS_CHARS, PAST_DAYS, parseIcs } from "../ical.js";
+import { prisma } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { FUTURE_DAYS, MAX_ICS_CHARS, PAST_DAYS, parseIcs } from "../domain/ical.js";
 
 const importBody = z.object({ ics: z.string().min(1).max(MAX_ICS_CHARS), dryRun: z.boolean().optional() }).strict();
 

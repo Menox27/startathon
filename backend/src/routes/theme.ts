@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { authenticate } from "../auth.js";
-import { prisma } from "../db.js";
-import { fail } from "../http.js";
-import { checkTheme, DEFAULT_THEME, themeSchema, type Theme } from "../theme.js";
+import { authenticate } from "../core/auth.js";
+import { prisma } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { checkTheme, DEFAULT_THEME, themeSchema, type Theme } from "../domain/theme.js";
 import { z } from "zod";
 
 const TENANT_ID = "default";
