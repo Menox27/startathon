@@ -1,9 +1,9 @@
 import { type EventCategory, type Faculty, PrismaClient } from "@prisma/client";
 import { addDays, setHours, setMinutes, startOfDay } from "date-fns";
-import { redis } from "../src/db.js";
-import { BUILDINGS, ONBOARDING_DEMO_KEY, PERSONAS } from "../src/personas.js";
-import { recordProfessor } from "../src/presence.js";
-import { computeMatchSuggestions } from "../src/matching-batch.js";
+import { redis } from "../src/core/db.js";
+import { BUILDINGS, ONBOARDING_DEMO_KEY, PERSONAS } from "../src/core/personas.js";
+import { recordProfessor } from "../src/domain/presence.js";
+import { computeMatchSuggestions } from "../src/domain/matching-batch.js";
 
 const prisma = new PrismaClient();
 const today = startOfDay(new Date());

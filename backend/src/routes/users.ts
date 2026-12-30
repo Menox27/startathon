@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "../db.js";
-import { minAgeFromBirthYear } from "../matching.js";
-import { blockedIdsFor } from "../dm-rules.js";
-import { fail } from "../http.js";
-import { INTERESTS, LANGUAGE_CODES, LANGUAGE_LEVELS } from "../personas.js";
+import { prisma } from "../core/db.js";
+import { minAgeFromBirthYear } from "../domain/matching.js";
+import { blockedIdsFor } from "../domain/dm-rules.js";
+import { fail } from "../core/http.js";
+import { INTERESTS, LANGUAGE_CODES, LANGUAGE_LEVELS } from "../core/personas.js";
 
 /** Minimum age to use the app at all (Art. 8 DSGVO). */
 const MIN_AGE = 16;

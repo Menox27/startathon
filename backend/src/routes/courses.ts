@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { prisma } from "../db.js";
+import { prisma } from "../core/db.js";
 
 /** The weekly timetable: students get their faculty's courses, professors the ones they teach, everyone else none. */
 export async function courseRoutes(app: FastifyInstance) {

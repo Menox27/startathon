@@ -1,11 +1,11 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { authenticate, COOKIE_NAME, revokeSession, SESSION_TTL_SECONDS, type SessionUser } from "../auth.js";
-import { prisma } from "../db.js";
-import { env } from "../env.js";
-import { fail } from "../http.js";
-import { PERSONAS, type PersonaKey } from "../personas.js";
+import { authenticate, COOKIE_NAME, revokeSession, SESSION_TTL_SECONDS, type SessionUser } from "../core/auth.js";
+import { prisma } from "../core/db.js";
+import { env } from "../core/env.js";
+import { fail } from "../core/http.js";
+import { PERSONAS, type PersonaKey } from "../core/personas.js";
 
 const cookieOptions = {
   path: "/",

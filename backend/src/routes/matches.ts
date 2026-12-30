@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "../db.js";
-import { fail } from "../http.js";
-import { blockedIdsFor } from "../dm-rules.js";
-import { ageFromBirthYear, minAgeFromBirthYear } from "../matching.js";
+import { prisma } from "../core/db.js";
+import { fail } from "../core/http.js";
+import { blockedIdsFor } from "../domain/dm-rules.js";
+import { ageFromBirthYear, minAgeFromBirthYear } from "../domain/matching.js";
 
 const SPAN = 5;
 
